@@ -606,8 +606,22 @@ export function drawArenaPreview(ctx, width, height, arena, theme = 'retro') {
 
 function ball(ctx, b, time, theme) {
   ellipse(ctx, b.x, COURT.ground + 6, Math.max(5, 19 - (COURT.ground - b.y) / 35), 4, '#725f4930');
+  if (b.knuckle) {
+    // Rainbow halo plus orbiting sparkles while the Knuckle-Beaver path is active.
+    ctx.save();
+    const pulse = 1 + Math.sin(time * 30) * 0.12;
+    const glow = ctx.createRadialGradient(b.x, b.y, COURT.ballRadius * 0.6, b.x, b.y, COURT.ballRadius * 2.4 * pulse);
+    glow.addColorStop(0, theme === 'modern' ? '#b48cffaa' : '#ff00ccaa'); glow.addColorStop(1, '#00e5ff00');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(b.x, b.y, COURT.ballRadius * 2.4 * pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = theme === 'modern' ? '#6b4fd8' : '#ffff00'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 3; i++) {
+      const angle = time * 9 + i * 2.1;
+      ctx.fillText('✦', b.x + Math.cos(angle) * 34, b.y + Math.sin(angle) * 34);
+    }
+    ctx.restore();
+  }
   ctx.save(); ctx.translate(b.x, b.y);
-  ctx.rotate(time * 1.1 + b.x / 70);
+  ctx.rotate(time * (b.knuckle ? 7 : 1.1) + b.x / 70);
   ctx.beginPath(); ctx.arc(0, 0, COURT.ballRadius, 0, Math.PI * 2); ctx.fillStyle = '#fff4d8'; ctx.fill(); ctx.clip();
   const panels = theme === 'modern' ? ['#e9a8c1', '#9cddd3', '#f3d683'] : ['#ff2fb4', '#00c8e8', '#ffe600'];
   panels.forEach((color, i) => {
@@ -637,6 +651,14 @@ export function drawScene(ctx, width, height, state, settings, time, home = fals
     const mood = state.phase === 'point' ? (state.server === side ? 'happy' : 'sad') : 'normal';
     drawBeaver(ctx, state.players[side], side, side === 0 ? settings.outfitLeft : settings.outfitRight,
       { time: reduced ? 0 : time, home, winner: state.winner, gender: side === 0 ? settings.genderLeft : settings.genderRight, mood });
+    const p = state.players[side];
+    if (!home && state.secretMove && p.armedUntil >= (state.clock ?? 0)) {
+      ctx.save();
+      ctx.font = 'bold 34px Arial'; ctx.textAlign = 'center';
+      ctx.fillStyle = theme === 'modern' ? '#6b4fd8' : '#ff00cc';
+      ctx.fillText('✦', p.x + Math.sin(time * 14) * 6, p.y - 118);
+      ctx.restore();
+    }
   }
   ball(ctx, home ? { x: 778, y: 340 } : state.ball, reduced ? 0 : time, theme);
   ctx.restore();

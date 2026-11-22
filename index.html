@@ -29,7 +29,7 @@
     <main>
       <div class="scoreboard">
         <div class="player-label"><span class="player-dot left-dot"></span><div><strong id="left-name">YOU / BEAVER 01</strong><small id="left-outfit-label">SWIM SHORTS · BIG TAIL ENERGY</small><small id="left-keys" class="key-hint"></small></div></div>
-        <div class="score"><span id="left-score">0</span><span class="score-divider">:</span><span id="right-score">0</span><small>FIRST TO 11 · WIN BY 2</small></div>
+        <div class="score"><span id="left-score">0</span><span class="score-divider">:</span><span id="right-score">0</span><small id="match-rule">FIRST TO 5</small></div>
         <div class="player-label right-label"><div><strong id="right-name">CPU / BEAVER 02</strong><small id="right-outfit-label">BIKINI · ZERO CHILL</small><small id="right-keys" class="key-hint"></small></div><span class="player-dot right-dot"></span></div>
       </div>
 
@@ -67,7 +67,7 @@
       </div>
     </main>
 
-    <footer><span><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>W</kbd> JUMP <span class="footer-separator">/</span> <kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP</span><span class="studio"><img src="./songlabs.png" width="42" height="42" alt="SONG Labs logo"><span>A SONG LABS BEACH EXPERIMENT.<br><b>v1.5.1 · CUTE BEAVERS. BAD DECISIONS.</b></span></span></footer>
+    <footer><span><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>W</kbd> JUMP <span class="footer-separator">/</span> <kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP</span><span class="studio"><img src="./songlabs.png" width="42" height="42" alt="SONG Labs logo"><span>A SONG LABS BEACH EXPERIMENT.<br><b>v1.6.0 · CUTE BEAVERS. BAD DECISIONS.</b></span></span></footer>
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
@@ -101,10 +101,12 @@
           <button type="button" data-arena="parking" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>MALL PARKING LOT</strong><small>Midnight Madness. Cart included.</small></button>
         </div>
         <label>CPU DIFFICULTY<select id="difficulty"><option value="easy">Chill · on a lunch break</option><option value="normal" selected>Normal · mildly competitive</option><option value="hard">Spicy · employee of the month</option></select></label>
-        <label>BEAVER RUN SPEED<select id="speed"><option value="0.8">80% · Lazy river</option><option value="0.9">90% · Casual Friday</option><option value="1">100% · Default hustle</option><option value="1.15">115% · Surge-powered</option><option value="1.3">130% · Turbo button pressed</option></select></label>
+        <label>BEAVER RUN SPEED<select id="speed"><option value="0.8">80% · Lazy river</option><option value="0.9">90% · Casual Friday</option><option value="1">100% · Default hustle</option><option value="1.15">115% · Surge-powered</option><option value="1.3">130% · Turbo button pressed</option><option value="1.5">150% · Jolt Cola rush</option><option value="1.75">175% · Pentium II overclocked</option><option value="2">200% · Ludicrous speed</option></select></label>
+        <label>MATCH LENGTH<select id="win-score"><option value="3">First to 3 · Lunch-break quickie</option><option value="5">First to 5 · Default, one Friends ep.</option><option value="11">First to 11 · Win by 2, full TGIF</option></select></label>
         <label>POINT BANTER PAUSE<select id="point-pause"><option value="3">3 sec · Short attention span</option><option value="6">6 sec · Default, read it all</option><option value="10">10 sec · Hooked on phonics</option></select></label>
         <label>MIDI-STYLE SOUNDTRACK<select id="track"><option value="boardwalk">Boardwalk.exe · mellow synth pop</option><option value="hold">Please Hold · elevator bossa</option><option value="mall">Mall After Hours · soft arcade</option></select></label>
         <label class="wide">MUSIC VOLUME <span id="volume-label">18%</span><input id="volume" type="range" min="0" max="50" value="18"></label>
+        <label class="sound-option wide"><input id="secret-move" type="checkbox" checked><span>SECRET MOVE: KNUCKLE-BEAVER <small>Tap jump 3 times fast (✦ appears), then hit the ball within a second: it wobbles on a random path. Untick for pure physics.</small></span></label>
         <label class="sound-option wide"><input id="sound-effects" type="checkbox" checked><span>GAME SOUNDS <small>Boing jumps, sandy landings, clean returns, rubbery net fails &amp; point jingles. Independent of music.</small></span></label>
       </div>
       <p class="settings-note">Live previews show your actual in-game beavers. Each character has its own eight-outfit wardrobe, and point banter changes with the matchup. After a point, the banter stays up for the pause time; tap any move/jump key to skip it. Run speed applies to both beavers; appearance never changes the physics. Original synth loops, no downloads. Music is opt-in; game sounds start with your first match.</p>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURT, SPEED_LEVELS, DEFAULT_POINT_PAUSE, createMatch, stepMatch, skipPointPause, resetRally, predictLanding, computerInput } from '../physics.js';
+import { COURT, SPEED_LEVELS, DEFAULT_POINT_PAUSE, SECRET, createMatch, stepMatch, skipPointPause, resetRally, predictLanding, computerInput } from '../physics.js';
 
 const idle = { left: false, right: false, jump: false };
 const right = { ...idle, right: true };
@@ -164,8 +164,9 @@ test('point banter holds for the configured pause; any control press skips it im
   assert.equal(quick.phase, 'serve');
 });
 
-test('match requires 11 points and a two-point lead; game over freezes scoring', () => {
-  const state = rally();
+test('11-point match requires a two-point lead; game over freezes scoring', () => {
+  const state = createMatch({ mode: 'duo', winScore: 11 });
+  state.phase = 'rally';
   state.scores = [10, 10];
   state.ball = { x: 1100, y: 560, vx: 0, vy: 500 };
   stepMatch(state);
@@ -178,6 +179,65 @@ test('match requires 11 points and a two-point lead; game over freezes scoring',
   assert.deepEqual(state.scores, [12, 10]);
   stepMatch(state);
   assert.deepEqual(state.scores, [12, 10]);
+});
+
+test('short matches default to first to 5 and end without a two-point lead', () => {
+  const scoreRight = state => { state.phase = 'rally'; state.ball = { x: 1100, y: 560, vx: 0, vy: 500 }; return stepMatch(state).find(e => e.type === 'point'); };
+  const five = createMatch({ mode: 'duo' });
+  assert.equal(five.winScore, 5);
+  five.scores = [4, 4];
+  assert.equal(scoreRight(five).matchOver, true);
+  assert.deepEqual(five.scores, [5, 4]);
+  const three = createMatch({ mode: 'duo', winScore: 3 });
+  three.scores = [1, 2];
+  assert.equal(scoreRight(three).matchOver, false);
+  assert.equal(scoreRight(three).matchOver, true);
+  assert.equal(createMatch({ winScore: 7 }).winScore, 5);
+});
+
+test('three quick jump taps arm the secret move and the next touch sends a randomized path', () => {
+  const run = (secretMove, gap) => {
+    let seed = 1;
+    const state = createMatch({ mode: 'duo', secretMove, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
+    state.timer = 100;
+    const events = [];
+    for (let tap = 0; tap < 3; tap++) {
+      events.push(...stepMatch(state, [{ ...idle, jump: true }, idle]));
+      for (let i = 0; i < gap; i++) events.push(...stepMatch(state, [idle, idle]));
+    }
+    const armed = state.players[0].armedUntil >= state.clock;
+    state.phase = 'rally';
+    state.players[0].grounded = true; state.players[0].y = COURT.ground;
+    state.ball = { x: state.players[0].x, y: COURT.ground - 100, vx: 0, vy: 400 };
+    for (let i = 0; i < 12; i++) events.push(...stepMatch(state, [idle, idle]));
+    const afterHit = { ...state.ball };
+    for (let i = 0; i < 40; i++) stepMatch(state, [idle, idle]);
+    return { events, armed, afterHit, ball: state.ball };
+  };
+  const fast = run(true, 10);
+  assert.equal(fast.armed, true);
+  assert.ok(fast.events.some(e => e.type === 'charge' && e.side === 0));
+  assert.ok(fast.events.some(e => e.type === 'secret' && e.side === 0));
+  assert.ok(fast.afterHit.knuckle, 'Ball should be on a knuckle path after the secret hit.');
+  const plain = run(false, 10);
+  assert.equal(plain.armed, false);
+  assert.ok(!plain.events.some(e => e.type === 'secret' || e.type === 'charge'));
+  assert.ok(!plain.afterHit.knuckle);
+  assert.notDeepEqual({ x: fast.ball.x, y: fast.ball.y }, { x: plain.ball.x, y: plain.ball.y });
+  const slow = run(true, Math.ceil(SECRET.window / COURT.step));
+  assert.equal(slow.armed, false, 'Taps spread past the window must not arm the move.');
+  assert.ok(Math.hypot(fast.ball.vx, fast.ball.vy) <= COURT.maxBallSpeed + 1e-6);
+});
+
+test('held jump and CPU input never arm the secret move', () => {
+  const held = createMatch({ mode: 'duo' });
+  held.timer = 100;
+  for (let i = 0; i < 120; i++) stepMatch(held, [{ ...idle, jump: true }, idle]);
+  assert.equal(held.players[0].armedUntil, -1);
+  const solo = createMatch({ mode: 'solo' });
+  solo.timer = 100;
+  for (let i = 0; i < 30; i++) stepMatch(solo, [idle, { ...idle, jump: i % 4 === 0 }]);
+  assert.equal(solo.players[1].armedUntil, -1);
 });
 
 test('fixed-step outcomes do not depend on rendering size or cadence', () => {
@@ -206,7 +266,7 @@ test('AI anticipates incoming ball and respects physical movement limits', () =>
 });
 
 test('long CPU simulation remains finite and produces actual rallies', () => {
-  const state = createMatch({ mode: 'duo', difficulty: 'normal' });
+  const state = createMatch({ mode: 'duo', difficulty: 'normal', secretMove: false });
   let hits = 0;
   let crossings = 0;
   let lastSide = 0;

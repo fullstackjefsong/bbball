@@ -2,25 +2,36 @@ export const COURT = Object.freeze({
   width: 1200, height: 700, ground: 580,
   netX: 600, netTop: 395, netWidth: 14,
   playerRadius: 70, ballRadius: 18,
-  speed: 418, jump: 1120, gravity: 3200, ballGravity: 1080,
+  speed: 460, jump: 1120, gravity: 3200, ballGravity: 1080,
   maxBallSpeed: 1240, step: 1 / 120,
 });
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const neutral = () => ({ left: false, right: false, jump: false });
 
-export const SPEED_LEVELS = Object.freeze([0.8, 0.9, 1, 1.15, 1.3]);
+export const SPEED_LEVELS = Object.freeze([0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2]);
 export const POINT_PAUSE_LEVELS = Object.freeze([3, 6, 10]);
 export const DEFAULT_POINT_PAUSE = 6;
+export const WIN_SCORES = Object.freeze([3, 5, 11]);
+export const DEFAULT_WIN_SCORE = 5;
+// Secret "Knuckle-Beaver": tap jump 3 times within `window` seconds, then touch the ball while still armed.
+export const SECRET = Object.freeze({ taps: 3, window: 0.6, armed: 1, duration: 1.3, wobble: 1700 });
 
-export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, pointPause = DEFAULT_POINT_PAUSE } = {}) {
+export const winByTwo = winScore => winScore >= 11;
+
+export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, pointPause = DEFAULT_POINT_PAUSE,
+  winScore = DEFAULT_WIN_SCORE, secretMove = true, random = Math.random } = {}) {
   const scale = Number.isFinite(speed) ? clamp(speed, SPEED_LEVELS[0], SPEED_LEVELS.at(-1)) : 1;
   const state = {
     mode, difficulty, moveSpeed: COURT.speed * scale, players: [], ball: {}, scores: [0, 0],
     pointPause: Number.isFinite(pointPause) ? clamp(pointPause, 1, 15) : DEFAULT_POINT_PAUSE,
+    winScore: WIN_SCORES.includes(winScore) ? winScore : DEFAULT_WIN_SCORE,
+    secretMove: secretMove !== false, clock: 0,
     phase: 'serve', timer: 0, server: 0, winner: null,
     rallyTime: 0, lastHit: null, pendingReturn: null, hitCount: 0,
   };
+  // Non-enumerable so match state stays plain, cloneable data.
+  Object.defineProperty(state, 'random', { value: random, writable: true });
   resetRally(state, 0);
   return state;
 }
@@ -28,7 +39,7 @@ export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, p
 export function resetRally(state, server) {
   state.server = server;
   state.players = [300, 900].map(x => ({
-    x, y: COURT.ground, vx: 0, vy: 0, grounded: true,
+    x, y: COURT.ground, vx: 0, vy: 0, grounded: true, jumpHeld: false, taps: [], armedUntil: -1,
   }));
   state.ball = {
     x: server === 0 ? 290 : 910, y: 230,
@@ -83,15 +94,62 @@ function collidePlayer(state, side) {
   if (approach >= 0) return false;
   b.vx -= 1.88 * approach * nx;
   b.vy -= 1.88 * approach * ny;
+  capBallSpeed(b);
+  state.lastHit = side;
+  state.pendingReturn = side;
+  state.hitCount++;
+  b.knuckle = null;
+  if (state.secretMove && p.armedUntil >= state.clock) {
+    p.armedUntil = -1;
+    b.knuckle = { time: SECRET.duration, change: 0, ax: 0, ay: 0, side };
+    return 'secret';
+  }
+  return true;
+}
+
+function capBallSpeed(b) {
   const speed = Math.hypot(b.vx, b.vy);
   if (speed > COURT.maxBallSpeed) {
     b.vx *= COURT.maxBallSpeed / speed;
     b.vy *= COURT.maxBallSpeed / speed;
   }
-  state.lastHit = side;
-  state.pendingReturn = side;
-  state.hitCount++;
-  return true;
+}
+
+// Knuckleball: a random push that changes direction every ~0.1-0.22s until it wears off or touches something.
+function wobbleBall(state, dt) {
+  const b = state.ball;
+  const k = b.knuckle;
+  if (!k) return;
+  k.time -= dt;
+  k.change -= dt;
+  if (k.time <= 0) { b.knuckle = null; return; }
+  if (k.change <= 0) {
+    const angle = state.random() * Math.PI * 2;
+    k.ax = Math.cos(angle) * SECRET.wobble;
+    k.ay = Math.sin(angle) * SECRET.wobble * 0.7;
+    k.change = 0.1 + state.random() * 0.12;
+  }
+  b.vx += k.ax * dt;
+  b.vy += k.ay * dt;
+  capBallSpeed(b);
+}
+
+function trackSecretTaps(state, controls, events) {
+  for (let side = 0; side < 2; side++) {
+    if (side === 1 && state.mode === 'solo') continue;
+    const p = state.players[side];
+    const pressed = Boolean(controls[side].jump);
+    if (pressed && !p.jumpHeld && state.secretMove) {
+      p.taps = p.taps.filter(t => state.clock - t <= SECRET.window);
+      p.taps.push(state.clock);
+      if (p.taps.length >= SECRET.taps) {
+        p.taps = [];
+        p.armedUntil = state.clock + SECRET.armed;
+        events.push({ type: 'charge', side });
+      }
+    }
+    p.jumpHeld = pressed;
+  }
 }
 
 function collideNet(b) {
@@ -183,6 +241,8 @@ export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.ste
   }
   const controls = [inputs[0] ?? neutral(), state.mode === 'solo' ? computerInput(state) : (inputs[1] ?? neutral())];
   const events = [];
+  state.clock = (state.clock ?? 0) + dt;
+  trackSecretTaps(state, controls, events);
   if (state.phase === 'serve') {
     controls.forEach((input, side) => movePlayer(state.players[side], side, input, dt, events, state.moveSpeed));
     state.timer -= dt;
@@ -202,17 +262,20 @@ export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.ste
   for (let i = 0; i < subdivisions; i++) {
     controls.forEach((input, side) => movePlayer(state.players[side], side, input, subDt, events, moveSpeed));
     const b = state.ball;
+    wobbleBall(state, subDt);
     b.vy += COURT.ballGravity * subDt;
     b.x += b.vx * subDt;
     b.y += b.vy * subDt;
     if (b.x < COURT.ballRadius) { b.x = COURT.ballRadius; b.vx = Math.abs(b.vx) * 0.95; }
     if (b.x > COURT.width - COURT.ballRadius) { b.x = COURT.width - COURT.ballRadius; b.vx = -Math.abs(b.vx) * 0.95; }
     if (b.y < COURT.ballRadius) { b.y = COURT.ballRadius; b.vy = Math.abs(b.vy) * 0.85; }
-    if (collideNet(b)) events.push({ type: 'net' });
+    if (collideNet(b)) { b.knuckle = null; events.push({ type: 'net' }); }
     for (let side = 0; side < 2; side++) {
-      if (collidePlayer(state, side)) {
+      const contact = collidePlayer(state, side);
+      if (contact) {
         const p = state.players[side];
         events.push({ type: 'hit', side, spike: !p.grounded && Math.abs(b.vx) > 500 });
+        if (contact === 'secret') events.push({ type: 'secret', side });
       }
     }
     if (state.pendingReturn !== null && b.y + COURT.ballRadius < COURT.netTop
@@ -222,12 +285,15 @@ export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.ste
     }
     if (b.y + COURT.ballRadius >= COURT.ground) {
       b.y = COURT.ground - COURT.ballRadius;
+      b.knuckle = null;
       const winner = b.x < COURT.netX ? 1 : 0;
       state.scores[winner]++;
       state.server = winner;
       state.timer = state.pointPause ?? DEFAULT_POINT_PAUSE;
       state.phase = 'point';
-      if (state.scores[winner] >= 11 && state.scores[winner] - state.scores[1 - winner] >= 2) {
+      const target = state.winScore ?? DEFAULT_WIN_SCORE;
+      const lead = state.scores[winner] - state.scores[1 - winner];
+      if (state.scores[winner] >= target && (!winByTwo(target) || lead >= 2)) {
         state.phase = 'over';
         state.winner = winner;
       }

@@ -75,9 +75,17 @@ buttons, not key-binding controls. On desktop, each player's keys are shown
 under their name on the scoreboard (and in the footer).
 Hold jump to jump again on landing. Each player stays on their own half.
 The ball bounces off side walls and the ceiling. Contact with the sand
-awards the other side a point. First to **11**, **win by 2**, with no score
-cap. The point winner serves after a short break. Multiple touches are
+awards the other side a point. Matches are **first to 5** by default;
+Settings > Match length also offers first to 3, or first to 11 with
+**win by 2** (no score cap). The point winner serves after a short break. Multiple touches are
 allowed; this is arcade volleyball, not regulation volleyball.
+
+**Secret move: the Knuckle-Beaver.** Tap jump three times within about
+0.6 seconds. A ✦ sparkle appears over your beaver, and if you touch the ball
+in the next second, it wobbles on a randomized path until it wears off
+(~1.3 s) or touches a beaver, the net or the sand. Holding jump doesn't
+count, and the CPU never uses it. Untick Settings > Secret move for pure
+physics.
 
 - **1 player:** predictive computer opponent, with Chill, Normal and Spicy
   difficulties. **2 players:** share one keyboard or touchscreen.
@@ -95,7 +103,11 @@ allowed; this is arcade volleyball, not regulation volleyball.
   beach default. Appearance does not change controls or physics. Existing
   saved bikini/shorts preferences migrate into the corresponding wardrobe.
 - **Run speed:** Settings > Beaver run speed offers 80%, 90%, 100% (default),
-  115% and 130%. It applies to both beavers, including the CPU.
+  115%, 130%, 150%, 175% and 200%. It applies to both beavers, including the CPU.
+- **Install button:** the header's "Install game" offer (browser app install)
+  only appears when the browser offers it. It is hidden inside the Windows
+  app (which is already installed) and when BBBall already runs as an
+  installed browser app.
 - **Banter:** point quips depend on the matchup: Boy vs Boy gets bro sports
   talk, Boy vs Girl gets cheesy 90s flirting, Girl vs Girl gets late-90s
   girl talk. Character choice uses two Boy/Girl picker cards with previews.

@@ -1,4 +1,4 @@
-import { COURT, SPEED_LEVELS, POINT_PAUSE_LEVELS, DEFAULT_POINT_PAUSE, createMatch, stepMatch, skipPointPause } from './physics.js';
+import { COURT, SPEED_LEVELS, POINT_PAUSE_LEVELS, DEFAULT_POINT_PAUSE, WIN_SCORES, DEFAULT_WIN_SCORE, winByTwo, createMatch, stepMatch, skipPointPause } from './physics.js';
 import { ARENAS, OUTFITS, resolveAppearance, drawScene, drawCharacterPreview, drawArenaPreview } from './art.js';
 import { RetroAudio } from './audio.js';
 import { pickQuips } from './quips.js';
@@ -7,8 +7,8 @@ const $ = id => document.getElementById(id);
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const audio = new RetroAudio();
-const defaults = { genderLeft: 'boy', genderRight: 'girl', outfitLeft: 'shorts', outfitRight: 'bikini', arena: 'dialup', difficulty: 'normal', speed: 1, pointPause: DEFAULT_POINT_PAUSE, theme: 'retro', track: 'boardwalk', volume: 18, soundEffects: true };
-const choices = { genderLeft: ['boy', 'girl'], genderRight: ['boy', 'girl'], arena: Object.keys(ARENAS), difficulty: ['easy', 'normal', 'hard'], speed: SPEED_LEVELS, pointPause: POINT_PAUSE_LEVELS, theme: ['retro', 'modern'], track: ['boardwalk', 'hold', 'mall'] };
+const defaults = { genderLeft: 'boy', genderRight: 'girl', outfitLeft: 'shorts', outfitRight: 'bikini', arena: 'dialup', difficulty: 'normal', speed: 1, winScore: DEFAULT_WIN_SCORE, pointPause: DEFAULT_POINT_PAUSE, theme: 'retro', track: 'boardwalk', volume: 18, soundEffects: true, secretMove: true };
+const choices = { genderLeft: ['boy', 'girl'], genderRight: ['boy', 'girl'], arena: Object.keys(ARENAS), difficulty: ['easy', 'normal', 'hard'], speed: SPEED_LEVELS, winScore: WIN_SCORES, pointPause: POINT_PAUSE_LEVELS, theme: ['retro', 'modern'], track: ['boardwalk', 'hold', 'mall'] };
 let toastTimer;
 function toast(message) {
   $('toast').textContent = message; $('toast').hidden = false;
@@ -36,6 +36,7 @@ function readSettings() {
     }
     if (Number.isFinite(saved.volume)) result.volume = Math.max(0, Math.min(50, saved.volume));
     if (typeof saved.soundEffects === 'boolean') result.soundEffects = saved.soundEffects;
+    if (typeof saved.secretMove === 'boolean') result.secretMove = saved.secretMove;
     return result;
   } catch (error) {
     console.warn('BBBall settings could not be read:', error);
@@ -57,10 +58,11 @@ let pointSerial = 0;
 let installPrompt = null;
 let musicBusy = false;
 let storageWarning = false;
+let secretFlashUntil = 0;
 const keys = new Set();
 const pointers = new Map();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const newMatch = () => createMatch({ mode, difficulty: settings.difficulty, speed: settings.speed, pointPause: settings.pointPause });
+const newMatch = () => createMatch({ mode, difficulty: settings.difficulty, speed: settings.speed, pointPause: settings.pointPause, winScore: settings.winScore, secretMove: settings.secretMove });
 
 function clearInput() {
   keys.clear(); pointers.clear();
@@ -130,6 +132,9 @@ function applySettings() {
   state.difficulty = settings.difficulty;
   state.moveSpeed = COURT.speed * settings.speed;
   state.pointPause = settings.pointPause;
+  state.winScore = settings.winScore;
+  state.secretMove = settings.secretMove;
+  $('match-rule').textContent = `FIRST TO ${settings.winScore}${winByTwo(settings.winScore) ? ' · WIN BY 2' : ''}`;
   document.documentElement.dataset.theme = settings.theme;
   document.querySelector('meta[name=theme-color]').content = settings.theme === 'modern' ? '#f5eee2' : '#008080';
   audio.configure(settings.track, settings.volume / 100);
@@ -144,12 +149,14 @@ function saveSettings() {
   }
 }
 
-const settingIds = { outfitLeft: 'outfit-left', outfitRight: 'outfit-right', arena: 'arena', difficulty: 'difficulty', speed: 'speed', pointPause: 'point-pause', track: 'track', volume: 'volume', soundEffects: 'sound-effects' };
+const settingIds = { outfitLeft: 'outfit-left', outfitRight: 'outfit-right', arena: 'arena', difficulty: 'difficulty', speed: 'speed', winScore: 'win-score', pointPause: 'point-pause', track: 'track', volume: 'volume', soundEffects: 'sound-effects', secretMove: 'secret-move' };
+const numericSettings = new Set(['volume', 'speed', 'winScore', 'pointPause']);
+const booleanSettings = new Set(['soundEffects', 'secretMove']);
 for (const [key, id] of Object.entries(settingIds)) {
-  if (key === 'soundEffects') $(id).checked = settings[key];
+  if (booleanSettings.has(key)) $(id).checked = settings[key];
   else $(id).value = settings[key];
   $(id).addEventListener(key === 'volume' ? 'input' : 'change', () => {
-    settings[key] = key === 'soundEffects' ? $(id).checked : key === 'volume' || key === 'speed' || key === 'pointPause' ? Number($(id).value) : $(id).value;
+    settings[key] = booleanSettings.has(key) ? $(id).checked : numericSettings.has(key) ? Number($(id).value) : $(id).value;
     applySettings();
     saveSettings();
   });
@@ -369,7 +376,11 @@ function frame(now) {
       accumulator -= COURT.step;
       for (const event of events) {
         if (event.type === 'point') announcePoint(event);
-        else audio.effect(event.type === 'hit' && event.spike ? 'spike' : event.type);
+        else if (event.type === 'secret') {
+          secretFlashUntil = visualTime + 1.6;
+          $('announcement').textContent = `🌀 KNUCKLE-BEAVER! ${event.side === 0 ? 'P1' : 'P2'} WENT FULL MATRIX.`;
+          audio.effect('secret');
+        } else if (event.type !== 'hit' || !events.some(e => e.type === 'secret')) audio.effect(event.type === 'hit' && event.spike ? 'spike' : event.type);
       }
       if (paused) { accumulator = 0; break; }
     }
@@ -379,7 +390,7 @@ function frame(now) {
     } else if (state.phase === 'serve') {
       $('announcement').textContent = `${state.server === 0 ? 'BEAVER 01' : mode === 'solo' ? 'CPU BEAVER' : 'BEAVER 02'} SERVES · ${Math.max(1, Math.ceil(state.timer))}`;
     } else if (state.phase === 'rally') {
-      $('announcement').textContent = '';
+      if (visualTime >= secretFlashUntil) $('announcement').textContent = '';
       $('status').textContent = `RALLY ON · ${state.hitCount} ${state.hitCount === 1 ? 'HIT' : 'HITS'} · KEEP IT OFF THE SAND.`;
     }
   }
@@ -388,8 +399,16 @@ function frame(now) {
 }
 requestAnimationFrame(frame);
 
+// Already installed: the Windows app serves the game on this fixed local address (see installer/BBBall.cs),
+// and an installed browser app runs in its own window. Neither needs the browser's install offer.
+const DESKTOP_APP_HOST = '127.0.0.1:41739';
+const alreadyInstalled = () => location.host === DESKTOP_APP_HOST
+  || ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay'].some(m => matchMedia(`(display-mode: ${m})`).matches)
+  || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', event => {
-  event.preventDefault(); installPrompt = event; $('install').hidden = false;
+  event.preventDefault();
+  if (alreadyInstalled()) return;
+  installPrompt = event; $('install').hidden = false;
 });
 $('install').addEventListener('click', async () => {
   if (!installPrompt) return;
