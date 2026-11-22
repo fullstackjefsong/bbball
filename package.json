@@ -1,0 +1,13 @@
+{
+  "name": "bbball",
+  "version": "1.5.1",
+  "private": true,
+  "type": "module",
+  "description": "Original offline-ready beaver beach volleyball.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test",
+    "check": "node --check app.js && node --check physics.js && node --check art.js && node --check audio.js && node --check quips.js && node --check sw.js && node --check server.mjs"
+  },
+  "engines": { "node": ">=20" }
+}

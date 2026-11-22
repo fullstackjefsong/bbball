@@ -1,0 +1,239 @@
+export const COURT = Object.freeze({
+  width: 1200, height: 700, ground: 580,
+  netX: 600, netTop: 395, netWidth: 14,
+  playerRadius: 70, ballRadius: 18,
+  speed: 418, jump: 1120, gravity: 3200, ballGravity: 1080,
+  maxBallSpeed: 1240, step: 1 / 120,
+});
+
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const neutral = () => ({ left: false, right: false, jump: false });
+
+export const SPEED_LEVELS = Object.freeze([0.8, 0.9, 1, 1.15, 1.3]);
+export const POINT_PAUSE_LEVELS = Object.freeze([3, 6, 10]);
+export const DEFAULT_POINT_PAUSE = 6;
+
+export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, pointPause = DEFAULT_POINT_PAUSE } = {}) {
+  const scale = Number.isFinite(speed) ? clamp(speed, SPEED_LEVELS[0], SPEED_LEVELS.at(-1)) : 1;
+  const state = {
+    mode, difficulty, moveSpeed: COURT.speed * scale, players: [], ball: {}, scores: [0, 0],
+    pointPause: Number.isFinite(pointPause) ? clamp(pointPause, 1, 15) : DEFAULT_POINT_PAUSE,
+    phase: 'serve', timer: 0, server: 0, winner: null,
+    rallyTime: 0, lastHit: null, pendingReturn: null, hitCount: 0,
+  };
+  resetRally(state, 0);
+  return state;
+}
+
+export function resetRally(state, server) {
+  state.server = server;
+  state.players = [300, 900].map(x => ({
+    x, y: COURT.ground, vx: 0, vy: 0, grounded: true,
+  }));
+  state.ball = {
+    x: server === 0 ? 290 : 910, y: 230,
+    vx: server === 0 ? 75 : -75, vy: 0,
+  };
+  state.phase = 'serve';
+  state.timer = 1.15;
+  state.rallyTime = 0;
+  state.lastHit = null;
+  state.pendingReturn = null;
+  state.hitCount = 0;
+}
+
+function movePlayer(player, side, input, dt, events, speed = COURT.speed) {
+  player.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * speed;
+  if (input.jump && player.grounded) {
+    player.vy = -COURT.jump;
+    player.grounded = false;
+    events.push({ type: 'jump', side });
+  }
+  const min = side === 0 ? COURT.playerRadius : COURT.netX + COURT.netWidth / 2 + COURT.playerRadius;
+  const max = side === 0 ? COURT.netX - COURT.netWidth / 2 - COURT.playerRadius : COURT.width - COURT.playerRadius;
+  const nextX = player.x + player.vx * dt;
+  player.x = clamp(nextX, min, max);
+  if (nextX !== player.x) player.vx = 0;
+  if (!player.grounded) {
+    player.vy += COURT.gravity * dt;
+    player.y += player.vy * dt;
+    if (player.y >= COURT.ground) {
+      player.y = COURT.ground;
+      player.vy = 0;
+      player.grounded = true;
+      events.push({ type: 'land', side });
+    }
+  }
+}
+
+function collidePlayer(state, side) {
+  const p = state.players[side];
+  const b = state.ball;
+  const dx = b.x - p.x;
+  const dy = b.y - p.y;
+  const radius = COURT.playerRadius + COURT.ballRadius;
+  const distance = Math.hypot(dx, dy);
+  // The playable body is a dome, not a full circle below the sand.
+  if (dy > 0 || distance >= radius) return false;
+  const nx = distance > 0.001 ? dx / distance : 0;
+  const ny = distance > 0.001 ? dy / distance : -1;
+  b.x = p.x + nx * (radius + 0.05);
+  b.y = p.y + ny * (radius + 0.05);
+  const approach = (b.vx - p.vx) * nx + (b.vy - p.vy) * ny;
+  if (approach >= 0) return false;
+  b.vx -= 1.88 * approach * nx;
+  b.vy -= 1.88 * approach * ny;
+  const speed = Math.hypot(b.vx, b.vy);
+  if (speed > COURT.maxBallSpeed) {
+    b.vx *= COURT.maxBallSpeed / speed;
+    b.vy *= COURT.maxBallSpeed / speed;
+  }
+  state.lastHit = side;
+  state.pendingReturn = side;
+  state.hitCount++;
+  return true;
+}
+
+function collideNet(b) {
+  const left = COURT.netX - COURT.netWidth / 2;
+  const right = COURT.netX + COURT.netWidth / 2;
+  const x = clamp(b.x, left, right);
+  const y = clamp(b.y, COURT.netTop, COURT.ground);
+  const dx = b.x - x;
+  const dy = b.y - y;
+  const distance = Math.hypot(dx, dy);
+  if (distance >= COURT.ballRadius) return false;
+  let nx;
+  let ny;
+  let penetration;
+  if (distance > 0.001) {
+    nx = dx / distance;
+    ny = dy / distance;
+    penetration = COURT.ballRadius - distance;
+  } else {
+    const faces = [
+      { gap: b.x - left, nx: -1, ny: 0 },
+      { gap: right - b.x, nx: 1, ny: 0 },
+      { gap: b.y - COURT.netTop, nx: 0, ny: -1 },
+    ];
+    const face = faces.reduce((a, c) => c.gap < a.gap ? c : a);
+    nx = face.nx;
+    ny = face.ny;
+    penetration = COURT.ballRadius + face.gap;
+  }
+  b.x += nx * (penetration + 0.05);
+  b.y += ny * (penetration + 0.05);
+  const approach = b.vx * nx + b.vy * ny;
+  if (approach < 0) {
+    b.vx -= 1.8 * approach * nx;
+    b.vy -= 1.8 * approach * ny;
+    return true;
+  }
+  return false;
+}
+
+export function predictLanding(ball, targetY = COURT.ground - COURT.playerRadius - COURT.ballRadius) {
+  const discriminant = ball.vy * ball.vy + 2 * COURT.ballGravity * (targetY - ball.y);
+  if (discriminant < 0) return ball.x;
+  const time = Math.max(0, (-ball.vy + Math.sqrt(discriminant)) / COURT.ballGravity);
+  const low = COURT.ballRadius;
+  const span = COURT.width - 2 * low;
+  const raw = ball.x + ball.vx * time - low;
+  const folded = ((raw % (2 * span)) + 2 * span) % (2 * span);
+  return low + (folded > span ? 2 * span - folded : folded);
+}
+
+export function computerInput(state) {
+  const p = state.players[1];
+  const b = state.ball;
+  const presets = {
+    easy: { dead: 30, bias: 24, jumpY: 445 },
+    normal: { dead: 12, bias: 36, jumpY: 405 },
+    hard: { dead: 5, bias: 44, jumpY: 360 },
+  };
+  const tune = presets[state.difficulty] ?? presets.normal;
+  let target = 900;
+  const approaching = b.x > COURT.netX || (b.vx > 0 && b.y < COURT.netTop);
+  if (approaching) {
+    // Contact on the CPU's left shoulder sends the return across the net.
+    target = predictLanding(b) + tune.bias;
+    if (b.y > 420) target = b.x + tune.bias;
+  }
+  target = clamp(target, COURT.netX + 80, COURT.width - COURT.playerRadius);
+  return {
+    left: p.x > target + tune.dead,
+    right: p.x < target - tune.dead,
+    jump: approaching && b.x > COURT.netX && Math.abs(b.x - p.x) < 115
+      && b.y > tune.jumpY && b.y < p.y - 35 && b.vy > -100,
+  };
+}
+
+export function skipPointPause(state) {
+  if (state.phase !== 'point') return false;
+  state.timer = 0;
+  return true;
+}
+
+export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.step) {
+  if (state.phase === 'over') return [];
+  if (state.phase === 'point') {
+    state.timer -= dt;
+    if (state.timer <= 0) resetRally(state, state.server);
+    return [];
+  }
+  const controls = [inputs[0] ?? neutral(), state.mode === 'solo' ? computerInput(state) : (inputs[1] ?? neutral())];
+  const events = [];
+  if (state.phase === 'serve') {
+    controls.forEach((input, side) => movePlayer(state.players[side], side, input, dt, events, state.moveSpeed));
+    state.timer -= dt;
+    if (state.timer <= 0) {
+      state.phase = 'rally';
+      events.push({ type: 'serve', side: state.server });
+    }
+    return events;
+  }
+  state.rallyTime += dt;
+  // Substeps bound relative travel, so fast spikes cannot tunnel through a dome or net.
+  const ballSpeed = Math.max(COURT.maxBallSpeed, Math.hypot(state.ball.vx, state.ball.vy) + COURT.ballGravity * dt);
+  const moveSpeed = state.moveSpeed ?? COURT.speed;
+  const relativeSpeed = ballSpeed + Math.hypot(moveSpeed, COURT.jump);
+  const subdivisions = Math.max(1, Math.ceil(relativeSpeed * dt / (COURT.ballRadius / 2)));
+  const subDt = dt / subdivisions;
+  for (let i = 0; i < subdivisions; i++) {
+    controls.forEach((input, side) => movePlayer(state.players[side], side, input, subDt, events, moveSpeed));
+    const b = state.ball;
+    b.vy += COURT.ballGravity * subDt;
+    b.x += b.vx * subDt;
+    b.y += b.vy * subDt;
+    if (b.x < COURT.ballRadius) { b.x = COURT.ballRadius; b.vx = Math.abs(b.vx) * 0.95; }
+    if (b.x > COURT.width - COURT.ballRadius) { b.x = COURT.width - COURT.ballRadius; b.vx = -Math.abs(b.vx) * 0.95; }
+    if (b.y < COURT.ballRadius) { b.y = COURT.ballRadius; b.vy = Math.abs(b.vy) * 0.85; }
+    if (collideNet(b)) events.push({ type: 'net' });
+    for (let side = 0; side < 2; side++) {
+      if (collidePlayer(state, side)) {
+        const p = state.players[side];
+        events.push({ type: 'hit', side, spike: !p.grounded && Math.abs(b.vx) > 500 });
+      }
+    }
+    if (state.pendingReturn !== null && b.y + COURT.ballRadius < COURT.netTop
+      && (state.pendingReturn === 0 ? b.x > COURT.netX : b.x < COURT.netX)) {
+      events.push({ type: 'return', side: state.pendingReturn });
+      state.pendingReturn = null;
+    }
+    if (b.y + COURT.ballRadius >= COURT.ground) {
+      b.y = COURT.ground - COURT.ballRadius;
+      const winner = b.x < COURT.netX ? 1 : 0;
+      state.scores[winner]++;
+      state.server = winner;
+      state.timer = state.pointPause ?? DEFAULT_POINT_PAUSE;
+      state.phase = 'point';
+      if (state.scores[winner] >= 11 && state.scores[winner] - state.scores[1 - winner] >= 2) {
+        state.phase = 'over';
+        state.winner = winner;
+      }
+      events.push({ type: 'point', winner, matchOver: state.phase === 'over' });
+      break;
+    }
+  }
+  return events;
+}

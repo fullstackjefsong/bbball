@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en" data-theme="retro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#008080">
+  <meta name="description" content="Big tails. Bigger rallies. An original, offline-ready beaver beach volleyball game.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script>try { if (JSON.parse(localStorage.getItem('bbball-settings') || '{}').theme === 'modern') document.documentElement.dataset.theme = 'modern'; } catch {}</script>
+  <title>BBBall — Beaver Beach Volleyball</title>
+</head>
+<body>
+  <div id="app">
+    <header class="masthead">
+      <a class="brand" href="./" aria-label="BBBall home"><span class="brand-ball">✳</span> BBBall<span class="brand-dot">.</span></a><img class="brand-logo" src="./songlabs.png" width="34" height="34" alt="SONG Labs">
+      <span class="edition">BEAVER BEACH VOLLEYBALL<br><b>EST. 1999-ISH · NO DIAL-UP REQUIRED</b></span>
+      <nav aria-label="Game options">
+        <button id="install" class="text-button" hidden>Install game ↗</button>
+        <button id="era-toggle" class="icon-button era-toggle" aria-label="Back to the Future: switch to the modern look" title="Back to the Future (modern look)">⚡<span> BACK TO THE FUTURE</span></button>
+        <button id="music-toggle" class="icon-button" aria-label="Turn music on" aria-pressed="false" title="Music">♫</button>
+        <button id="settings-open" class="icon-button" aria-label="Open settings" title="Settings">⚙</button>
+        <button id="fullscreen" class="icon-button" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
+      </nav>
+    </header>
+
+    <main>
+      <div class="scoreboard">
+        <div class="player-label"><span class="player-dot left-dot"></span><div><strong id="left-name">YOU / BEAVER 01</strong><small id="left-outfit-label">SWIM SHORTS · BIG TAIL ENERGY</small><small id="left-keys" class="key-hint"></small></div></div>
+        <div class="score"><span id="left-score">0</span><span class="score-divider">:</span><span id="right-score">0</span><small>FIRST TO 11 · WIN BY 2</small></div>
+        <div class="player-label right-label"><div><strong id="right-name">CPU / BEAVER 02</strong><small id="right-outfit-label">BIKINI · ZERO CHILL</small><small id="right-keys" class="key-hint"></small></div><span class="player-dot right-dot"></span></div>
+      </div>
+
+      <section class="court" aria-label="Volleyball court">
+        <canvas id="game" tabindex="0" aria-label="Beaver volleyball. Player one: A and D to move, W to jump. Player two: arrow keys. P to pause."></canvas>
+        <div id="home" class="overlay home-overlay">
+          <div class="home-card">
+            <span class="eyebrow"><span class="live-dot"></span> THE BEACH IS OPEN. YOUR ISP ISN'T.</span>
+            <h1>BIG TAILS.<br>BIGGER <span>RALLIES.</span></h1>
+            <p>Sun's out. Buck teeth out. 100% co-ed: <span id="coed-line">boy beavers, girl beavers</span> — <b>all beavers welcome on the sand.</b> Pick your crew, pick your swimsuit, bring the attitude.</p>
+            <div class="mode-picker" role="group" aria-label="Game mode">
+              <button class="mode selected" data-mode="solo" aria-pressed="true">1 PLAYER <small>vs. computer</small></button>
+              <button class="mode" data-mode="duo" aria-pressed="false">2 PLAYERS <small>local rivalry</small></button>
+            </div>
+            <button id="start" class="primary-button">LET'S HIT THE BEACH <span>↗</span></button>
+            <button id="customize" class="text-button customize-button">Customize beavers &amp; beach ✨</button>
+            <span class="home-footnote">NO DOWNLOAD DRAMA. NO MICROTRANSACTIONS. JUST BEAVERS.</span>
+          </div>
+          <span class="court-sticker" role="img" aria-label="Sticker: 100% certified Big Beaver Energy. Co-ed, all welcome."><small>100% CERTIFIED</small><b>BIG<br>BEAVER<br>ENERGY</b><small>CO-ED · ALL WELCOME</small></span>
+        </div>
+        <div id="pause-overlay" class="overlay centered-overlay" hidden>
+          <div class="pause-card"><span class="eyebrow">BRB. TOUCHING SAND.</span><h2 id="pause-title">TIME OUT.</h2><p id="pause-detail">Your beavers aren't going anywhere.</p><button id="resume" class="primary-button">BACK TO THE BEACH ↗</button><button id="menu" class="text-button">End match & return to menu</button></div>
+        </div>
+        <div id="announcement" class="announcement" role="status" aria-live="polite"></div>
+        <div class="court-caption"><span id="arena-label">01 / DIAL-UP DUNES</span><span>TAILS UP. VOLUME DOWN.</span></div>
+      </section>
+
+      <div class="match-bar">
+        <span class="rally-status"><span class="live-dot"></span><span id="status">OFFLINE-READY. EMOTIONALLY UNPREPARED.</span></span>
+        <div class="match-actions"><button id="pause" class="text-button" disabled>Pause <kbd>P</kbd></button><button id="new-match" class="text-button" disabled>New match ↺</button></div>
+      </div>
+      <div id="touch-controls" class="touch-controls">
+        <div class="touch-player" aria-label="Player one touch controls"><span>P1<br>TOUCH</span><button data-side="0" data-action="left" aria-label="Player one move left">←</button><button data-side="0" data-action="right" aria-label="Player one move right">→</button><button data-side="0" data-action="jump" aria-label="Player one jump">JUMP</button></div>
+        <div id="touch-p2" class="touch-player" aria-label="Player two touch controls" hidden><span>P2<br>TOUCH</span><button data-side="1" data-action="left" aria-label="Player two move left">←</button><button data-side="1" data-action="right" aria-label="Player two move right">→</button><button data-side="1" data-action="jump" aria-label="Player two jump">JUMP</button></div>
+      </div>
+    </main>
+
+    <footer><span><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>W</kbd> JUMP <span class="footer-separator">/</span> <kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP</span><span class="studio"><img src="./songlabs.png" width="42" height="42" alt="SONG Labs logo"><span>A SONG LABS BEACH EXPERIMENT.<br><b>v1.5.1 · CUTE BEAVERS. BAD DECISIONS.</b></span></span></footer>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <div class="dialog-heading"><div><span class="eyebrow">MAKE A SPLASH. OR DON'T.</span><h2>BEACH SETTINGS</h2></div><button class="icon-button" aria-label="Close settings">✕</button></div>
+      <div class="settings-grid">
+        <fieldset class="era-picker wide"><legend>LOOK &amp; FEEL · PICK YOUR TIMELINE</legend>
+          <label class="era-option"><input type="radio" name="theme" value="retro"><span><b>TOTALLY '99</b><small>Radical neon, beveled buttons. Default.</small></span></label>
+          <label class="era-option"><input type="radio" name="theme" value="modern"><span><b>⚡ BACK TO THE FUTURE</b><small>Modern pastel look. Pronouns included.</small></span></label>
+        </fieldset>
+        <section class="character-card" aria-label="Player one customization">
+          <span class="eyebrow">YOUR BEAVER / PLAYER 1</span>
+          <canvas id="preview-left" class="character-preview" width="300" height="150" role="img" aria-label="Boy beaver preview"></canvas>
+          <fieldset class="gender-picker"><legend>CHARACTER</legend><label class="gender-option"><input type="radio" name="gender-left" value="boy"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="boy">BOY</b><small>Bro mode activated</small></span></label><label class="gender-option"><input type="radio" name="gender-left" value="girl"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="girl">GIRL</b><small>Girl power, duh</small></span></label></fieldset>
+          <label>90s OUTFIT<select id="outfit-left"></select></label>
+        </section>
+        <section class="character-card" aria-label="Player two customization">
+          <span class="eyebrow">THEIR BEAVER / PLAYER 2</span>
+          <canvas id="preview-right" class="character-preview" width="300" height="150" role="img" aria-label="Girl beaver preview"></canvas>
+          <fieldset class="gender-picker"><legend>CHARACTER</legend><label class="gender-option"><input type="radio" name="gender-right" value="boy"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="boy">BOY</b><small>Bro mode activated</small></span></label><label class="gender-option"><input type="radio" name="gender-right" value="girl"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="girl">GIRL</b><small>Girl power, duh</small></span></label></fieldset>
+          <label>90s OUTFIT<select id="outfit-right"></select></label>
+        </section>
+        <label class="wide">CHOOSE YOUR QUESTIONABLE PARADISE<select id="arena"><option value="dialup">01 / Dial-Up Dunes — buffering your tan</option><option value="dotcom">02 / Dot-Com Cove — IPO, therefore I am</option><option value="mall">03 / Food Court Coast — retail therapy, ocean edition</option><option value="club">04 / Boys &amp; Girls Club — co-ed gym, no Pogs</option><option value="school">05 / School Beach Volleyball Pit — Y2K drill at 2</option><option value="parking">06 / Mall Parking Lot — midnight madness</option></select></label>
+        <div class="arena-previews wide" role="group" aria-label="Background previews">
+          <button type="button" data-arena="dialup" aria-pressed="true"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>DIAL-UP DUNES</strong><small>Buffering your tan.</small></button>
+          <button type="button" data-arena="dotcom" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>DOT-COM COVE</strong><small>IPO, therefore I am.</small></button>
+          <button type="button" data-arena="mall" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>FOOD COURT COAST</strong><small>Retail therapy. With sand.</small></button>
+          <button type="button" data-arena="club" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>BOYS &amp; GIRLS CLUB</strong><small>Co-ed gym. No Pogs on the court.</small></button>
+          <button type="button" data-arena="school" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>SCHOOL VOLLEYBALL PIT</strong><small>Y2K drill at 2PM. Bring snacks.</small></button>
+          <button type="button" data-arena="parking" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>MALL PARKING LOT</strong><small>Midnight Madness. Cart included.</small></button>
+        </div>
+        <label>CPU DIFFICULTY<select id="difficulty"><option value="easy">Chill · on a lunch break</option><option value="normal" selected>Normal · mildly competitive</option><option value="hard">Spicy · employee of the month</option></select></label>
+        <label>BEAVER RUN SPEED<select id="speed"><option value="0.8">80% · Lazy river</option><option value="0.9">90% · Casual Friday</option><option value="1">100% · Default hustle</option><option value="1.15">115% · Surge-powered</option><option value="1.3">130% · Turbo button pressed</option></select></label>
+        <label>POINT BANTER PAUSE<select id="point-pause"><option value="3">3 sec · Short attention span</option><option value="6">6 sec · Default, read it all</option><option value="10">10 sec · Hooked on phonics</option></select></label>
+        <label>MIDI-STYLE SOUNDTRACK<select id="track"><option value="boardwalk">Boardwalk.exe · mellow synth pop</option><option value="hold">Please Hold · elevator bossa</option><option value="mall">Mall After Hours · soft arcade</option></select></label>
+        <label class="wide">MUSIC VOLUME <span id="volume-label">18%</span><input id="volume" type="range" min="0" max="50" value="18"></label>
+        <label class="sound-option wide"><input id="sound-effects" type="checkbox" checked><span>GAME SOUNDS <small>Boing jumps, sandy landings, clean returns, rubbery net fails &amp; point jingles. Independent of music.</small></span></label>
+      </div>
+      <p class="settings-note">Live previews show your actual in-game beavers. Each character has its own eight-outfit wardrobe, and point banter changes with the matchup. After a point, the banter stays up for the pause time; tap any move/jump key to skip it. Run speed applies to both beavers; appearance never changes the physics. Original synth loops, no downloads. Music is opt-in; game sounds start with your first match.</p>
+      <button class="primary-button">LOOKING GOOD. PROBABLY. ↗</button>
+    </form>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
