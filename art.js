@@ -622,7 +622,8 @@ function ball(ctx, b, time, theme) {
     ctx.restore();
   }
   ctx.save(); ctx.translate(b.x, b.y);
-  ctx.rotate(time * (b.knuckle ? 7 : 1.1) + b.x / 70);
+  // Spin follows sideways travel, so a straight-up toss doesn't spin; menus keep a lazy idle spin.
+  ctx.rotate(b.x / (COURT.ballRadius * 2) + (b.knuckle ? time * 7 : b.idle ? time * 1.1 : 0));
   ctx.beginPath(); ctx.arc(0, 0, COURT.ballRadius, 0, Math.PI * 2); ctx.fillStyle = '#fff4d8'; ctx.fill(); ctx.clip();
   const panels = theme === 'modern' ? ['#e9a8c1', '#9cddd3', '#f3d683'] : ['#ff2fb4', '#00c8e8', '#ffe600'];
   panels.forEach((color, i) => {
@@ -661,6 +662,6 @@ export function drawScene(ctx, width, height, state, settings, time, home = fals
       ctx.restore();
     }
   }
-  ball(ctx, home ? { x: 778, y: 340 } : state.ball, reduced ? 0 : time, theme);
+  ball(ctx, home ? { x: 778, y: 340, idle: true } : state.ball, reduced ? 0 : time, theme);
   ctx.restore();
 }

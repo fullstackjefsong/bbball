@@ -1,13 +1,15 @@
 export const COURT = Object.freeze({
   width: 1200, height: 700, ground: 580,
   netX: 600, netTop: 395, netWidth: 14,
-  playerRadius: 56, ballRadius: 18,
+  playerRadius: 48, ballRadius: 18,
   speed: 460, jump: 1150, gravity: 3200, ballGravity: 1080,
   maxBallSpeed: 1240, step: 1 / 120,
 });
 
-// Serve: the ball rests on the server's head until a fresh key press (or the auto-toss timer) launches it.
-export const SERVE = Object.freeze({ toss: 860, drift: 14, minHold: 0.3, autoToss: 4, cpuToss: 0.9 });
+// Serve: the ball rests on the front of the server's head until a fresh key press (or the auto-toss timer)
+// tosses it straight up. `offset` (fraction of the contact distance, toward the net) makes it fall back onto
+// the front of the dome, so the serve carries over the net like a real one.
+export const SERVE = Object.freeze({ toss: 860, offset: 0.36, minHold: 0.3, autoToss: 4, cpuToss: 0.9 });
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const neutral = () => ({ left: false, right: false, jump: false });
@@ -61,12 +63,14 @@ export function resetRally(state, server) {
 
 function holdServeBall(state) {
   const p = state.players[state.server];
-  Object.assign(state.ball, { x: p.x, y: p.y - COURT.playerRadius - COURT.ballRadius - 1, vx: 0, vy: 0 });
+  const reach = COURT.playerRadius + COURT.ballRadius;
+  const dx = (state.server === 0 ? 1 : -1) * SERVE.offset * reach;
+  Object.assign(state.ball, { x: p.x + dx, y: p.y - Math.sqrt(reach * reach - dx * dx) - 1, vx: 0, vy: 0 });
 }
 
 function tossServe(state, input) {
   const side = state.server;
-  state.ball.vx = side === 0 ? SERVE.drift : -SERVE.drift;
+  state.ball.vx = 0;
   state.ball.vy = -SERVE.toss;
   // The press that tossed the ball must not also launch the server into it.
   if (input.jump) state.players[side].jumpLock = true;

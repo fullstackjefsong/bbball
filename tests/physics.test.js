@@ -103,7 +103,8 @@ test('center dome contact sends ball upwards; shoulder contact directs it across
 
 test('moving and jumping transfer momentum without unbounded spike velocity', () => {
   const state = rally();
-  state.ball = { x: 335, y: 499, vx: -200, vy: 750 };
+  const reach = COURT.playerRadius + COURT.ballRadius;
+  state.ball = { x: 300 + reach * 0.3, y: COURT.ground - reach * 0.85, vx: -200, vy: 750 };
   stepMatch(state, [{ ...right, jump: true }, idle]);
   assert.ok(state.ball.vy < 0);
   assert.ok(state.ball.vx > 0);
@@ -137,21 +138,31 @@ test('successful crossing emits one return, whereas net contact emits failure fe
   assert.equal(stepMatch(state).filter(e => e.type === 'net').length, 0);
 });
 
-test('serve ball rests on the server until a fresh key press tosses it high, then it falls back down', () => {
+test('serve ball rests on the front of the server\'s head; a key press tosses it straight up, then it falls back and carries toward the net', () => {
   const state = createMatch({ mode: 'duo' });
   const p = state.players[0];
-  const restY = p.y - COURT.playerRadius - COURT.ballRadius - 1;
+  const reach = COURT.playerRadius + COURT.ballRadius;
+  const restX = p.x + SERVE.offset * reach;
+  const restY = p.y - Math.sqrt(reach * reach - (SERVE.offset * reach) ** 2) - 1;
   for (let i = 0; i < 120; i++) assert.equal(stepMatch(state, [idle, right]).filter(e => e.type === 'serve').length, 0);
   assert.equal(state.phase, 'serve', 'No timer drop while the server is deciding.');
-  assert.deepEqual([state.ball.x, state.ball.y, state.ball.vy], [p.x, restY, 0]);
+  assert.deepEqual([state.ball.x, state.ball.y, state.ball.vy], [restX, restY, 0]);
   assert.notEqual(state.players[1].x, 900, 'The receiver can reposition during the serve.');
   assert.equal(stepMatch(state, [{ ...idle, jump: true }, idle]).filter(e => e.type === 'serve').length, 1);
   assert.equal(state.phase, 'rally');
   let apex = state.ball.y;
-  for (let i = 0; i < 120; i++) { stepMatch(state, [{ ...idle, jump: true }, idle]); apex = Math.min(apex, state.ball.y); }
-  assert.equal(p.grounded, true, 'Holding the toss key must not launch the server into the ball.');
+  let touched = false;
+  for (let i = 0; i < 240 && !touched; i++) {
+    touched = stepMatch(state, [{ ...idle, jump: true }, idle]).some(e => e.type === 'hit');
+    if (!touched) {
+      assert.equal(state.ball.x, restX, 'The toss goes straight up and down.');
+      apex = Math.min(apex, state.ball.y);
+    }
+    if (i === 119) assert.equal(p.grounded, true, 'Holding the toss key must not launch the server into the ball.');
+  }
   assert.ok(restY - apex > 250, `Toss only rose ${restY - apex}.`);
-  assert.ok(state.ball.vy > 0, 'The ball should be falling back after the toss.');
+  assert.ok(touched, 'The tossed ball drops back onto the server.');
+  assert.ok(state.ball.vx > 300 && state.ball.vy < 0, 'The serve contact sends the ball up and toward the net.');
 
   const held = createMatch({ mode: 'duo' });
   for (let i = 0; i < 120; i++) stepMatch(held, [right, idle]);
@@ -189,7 +200,8 @@ test('sand awards exactly one point and winning side serves next', () => {
   for (let i = 0; i < Math.ceil(state.pointPause / COURT.step); i++) stepMatch(state);
   assert.equal(state.server, 1);
   assert.equal(state.phase, 'serve');
-  assert.equal(state.ball.x, state.players[1].x, 'The next serve rests on the scorer\'s head.');
+  assert.ok(state.ball.x < state.players[1].x && state.players[1].x - state.ball.x < COURT.playerRadius,
+    'The next serve rests on the front of the scorer\'s head.');
 });
 
 test('point banter holds for the configured pause; any control press skips it immediately', () => {

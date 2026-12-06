@@ -78,8 +78,10 @@ The ball bounces off side walls and the ceiling. Contact with the sand
 awards the other side a point. Matches are **first to 5** by default;
 Settings > Match length also offers first to 3, or first to 11 with
 **win by 2** (no score cap). The point winner serves next: the ball rests on
-their head until they tap any of their keys (A/D/W or ←/→/↑), which tosses it
-high so it drops back like a real volleyball serve. An idle server auto-tosses
+the front of their head until they tap any of their keys (A/D/W or ←/→/↑).
+The ref blows the whistle and the ball is tossed straight up, then drops back
+onto the server, who sends it over the net like a real volleyball serve
+(move while it's in the air to aim). An idle server auto-tosses
 after 4 seconds, and the CPU tosses on its own. Multiple touches are
 allowed; this is arcade volleyball, not regulation volleyball.
 
@@ -161,8 +163,9 @@ touchdown. Dome contact angle and player momentum determine returns;
 stand slightly to the outside of the ball to send it toward the other side,
 or jump to spike. AI predicts wall-reflected landings rather than teleporting.
 Frame catch-up is bounded to avoid large simulation jumps after a stall.
-Version 1.7 shrinks beavers from a 70 to a 56 unit radius for more room on
-the court, with a 1150 jump launch (about 206 units of reach).
+Version 1.7.2 shrinks beavers again to a 48 unit radius (from 70 in 1.6),
+leaving roughly a third more open sand per side, with the same 1150 jump
+launch (about 206 units of reach).
 Version 1.3 tunes movement to 418 units/second run speed, 1120 jump launch
 and 3200 gravity (about 196 units of reach, 0.70 s airtime) with livelier
 ball gravity. Version 1.1 increased jump launch speed from 665 to 960 court units/second

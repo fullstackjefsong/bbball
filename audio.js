@@ -116,11 +116,46 @@ export class RetroAudio {
       win: [[72, 0, 0.18, 'triangle', 0.35, 72], [76, 0.14, 0.18, 'triangle', 0.35, 76], [79, 0.28, 0.18, 'triangle', 0.35, 79], [84, 0.42, 0.4, 'sine', 0.4, 84]],
       charge: [[84, 0, 0.06, 'square', 0.18, 88], [88, 0.05, 0.06, 'square', 0.18, 91], [91, 0.1, 0.09, 'square', 0.2, 96]],
       secret: [[60, 0, 0.16, 'sawtooth', 0.28, 84], [84, 0.12, 0.16, 'sawtooth', 0.26, 62], [64, 0.25, 0.16, 'square', 0.22, 90], [96, 0.4, 0.3, 'sine', 0.3, 72]],
-      serve: [[81, 0, 0.15, 'sine', 0.3, 86], [86, 0.16, 0.1, 'sine', 0.2, 81]],
+      serve: [[67, 0.05, 0.22, 'sine', 0.22, 79]],
     };
     if (!patterns[kind]) throw new Error(`Unknown game sound: ${kind}`);
+    if (kind === 'serve') this.whistle(now);
     for (const [midi, offset, duration, wave, level, endMidi] of patterns[kind]) {
       this.note(midi, now + offset, duration, wave, level, this.effectsBus, endMidi);
     }
+  }
+
+  // Referee pea whistle: a ~2.9 kHz tone warbled by a fast "pea" LFO, plus a breathy noise layer.
+  whistle(start) {
+    const ctx = this.context;
+    const duration = 0.42;
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0, start);
+    env.gain.linearRampToValueAtTime(0.32, start + 0.02);
+    env.gain.setValueAtTime(0.32, start + duration - 0.08);
+    env.gain.exponentialRampToValueAtTime(0.001, start + duration);
+    env.connect(this.effectsBus);
+    const tone = ctx.createOscillator();
+    tone.type = 'sine';
+    tone.frequency.setValueAtTime(2700, start);
+    tone.frequency.linearRampToValueAtTime(2950, start + 0.05);
+    const pea = ctx.createOscillator();
+    pea.frequency.value = 34;
+    const depth = ctx.createGain();
+    depth.gain.value = 170;
+    pea.connect(depth); depth.connect(tone.frequency);
+    tone.connect(env);
+    const noise = ctx.createBufferSource();
+    const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * duration), ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    noise.buffer = buffer;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass'; band.frequency.value = 2900; band.Q.value = 4;
+    const breath = ctx.createGain();
+    breath.gain.value = 0.25;
+    noise.connect(band); band.connect(breath); breath.connect(env);
+    for (const source of [tone, pea, noise]) { source.start(start); source.stop(start + duration + 0.02); }
+    tone.onended = () => { for (const n of [tone, pea, depth, noise, band, breath, env]) n.disconnect(); };
   }
 }
