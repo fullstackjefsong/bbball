@@ -77,7 +77,10 @@ Hold jump to jump again on landing. Each player stays on their own half.
 The ball bounces off side walls and the ceiling. Contact with the sand
 awards the other side a point. Matches are **first to 5** by default;
 Settings > Match length also offers first to 3, or first to 11 with
-**win by 2** (no score cap). The point winner serves after a short break. Multiple touches are
+**win by 2** (no score cap). The point winner serves next: the ball rests on
+their head until they tap any of their keys (A/D/W or ←/→/↑), which tosses it
+high so it drops back like a real volleyball serve. An idle server auto-tosses
+after 4 seconds, and the CPU tosses on its own. Multiple touches are
 allowed; this is arcade volleyball, not regulation volleyball.
 
 **Secret move: the Knuckle-Beaver.** Tap jump three times within about
@@ -145,13 +148,17 @@ npm test
 npm run check
 ```
 
-Canvas rendering is separate from a deterministic 120 Hz simulation.
+Canvas rendering is separate from a deterministic 120 Hz simulation; each
+frame draws a blend of the last two simulation steps, so motion stays smooth
+on 60, 120 or 144 Hz displays.
 Movement is immediate, gravity and jump trajectories are fixed, and
 relative-travel substeps prevent fast ball contacts tunneling through the
 net or players. Dome contact angle and player momentum determine returns;
 stand slightly to the outside of the ball to send it toward the other side,
 or jump to spike. AI predicts wall-reflected landings rather than teleporting.
 Frame catch-up is bounded to avoid large simulation jumps after a stall.
+Version 1.7 shrinks beavers from a 70 to a 56 unit radius for more room on
+the court, with a 1150 jump launch (about 206 units of reach).
 Version 1.3 tunes movement to 418 units/second run speed, 1120 jump launch
 and 3200 gravity (about 196 units of reach, 0.70 s airtime) with livelier
 ball gravity. Version 1.1 increased jump launch speed from 665 to 960 court units/second

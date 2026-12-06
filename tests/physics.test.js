@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURT, SPEED_LEVELS, DEFAULT_POINT_PAUSE, SECRET, createMatch, stepMatch, skipPointPause, resetRally, predictLanding, computerInput } from '../physics.js';
+import { COURT, SPEED_LEVELS, DEFAULT_POINT_PAUSE, SECRET, SERVE, createMatch, stepMatch, skipPointPause, resetRally, predictLanding, computerInput } from '../physics.js';
 
 const idle = { left: false, right: false, jump: false };
 const right = { ...idle, right: true };
@@ -8,6 +8,13 @@ function rally(mode = 'duo') {
   const state = createMatch({ mode });
   state.phase = 'rally';
   state.ball = { x: 200, y: 60, vx: 0, vy: 0 };
+  return state;
+}
+// Right beaver holds the serve, so the left beaver can move freely without a live ball.
+function receiving(options = {}) {
+  const state = createMatch({ mode: 'duo', ...options });
+  resetRally(state, 1);
+  state.timer = 100;
   return state;
 }
 
@@ -19,7 +26,7 @@ test('movement is immediate, bounded to own half, and jump returns to sand', () 
   assert.ok(state.players[0].y < COURT.ground);
   assert.ok(state.players[0].vy < 0);
   for (let i = 0; i < 160; i++) {
-    state.phase = 'serve'; state.timer = 100;
+    state.phase = 'serve'; state.server = 1; state.timer = 100;
     stepMatch(state, [right, idle]);
   }
   assert.equal(state.players[0].x, COURT.netX - COURT.netWidth / 2 - COURT.playerRadius);
@@ -28,8 +35,7 @@ test('movement is immediate, bounded to own half, and jump returns to sand', () 
 });
 
 test('jump rises at least 90 units in 100ms, clears the net, and lands within 720ms', () => {
-  const state = createMatch({ mode: 'duo' });
-  state.timer = 100;
+  const state = receiving();
   const events = [];
   let maximumRise = 0;
   let apexTime = 0;
@@ -49,8 +55,7 @@ test('jump rises at least 90 units in 100ms, clears the net, and lands within 72
 });
 
 test('held jump retriggers only after landing with the faster vertical motion', () => {
-  const state = createMatch({ mode: 'duo' });
-  state.timer = 100;
+  const state = receiving();
   let jumps = 0;
   let landings = 0;
   for (let i = 0; i < 95; i++) {
@@ -65,12 +70,13 @@ test('held jump retriggers only after landing with the faster vertical motion', 
 
 test('center dome contact sends ball upwards; shoulder contact directs it across', () => {
   const state = rally();
-  state.ball = { x: 300, y: 490, vx: 0, vy: 600 };
+  const reach = COURT.playerRadius + COURT.ballRadius;
+  state.ball = { x: 300, y: COURT.ground - reach + 2, vx: 0, vy: 600 };
   const events = stepMatch(state);
   assert.ok(events.some(e => e.type === 'hit' && e.side === 0));
   assert.ok(state.ball.vy < 0);
   assert.ok(Math.abs(state.ball.vx) < 1e-6);
-  state.ball = { x: 350, y: 504, vx: 0, vy: 600 };
+  state.ball = { x: 300 + reach * 0.55, y: COURT.ground - reach * 0.83 + 2, vx: 0, vy: 600 };
   stepMatch(state);
   assert.ok(state.ball.vx > 0);
   assert.ok(state.ball.vy < 0);
@@ -112,12 +118,36 @@ test('successful crossing emits one return, whereas net contact emits failure fe
   assert.equal(stepMatch(state).filter(e => e.type === 'net').length, 0);
 });
 
-test('serve cue fires only when countdown releases the ball', () => {
+test('serve ball rests on the server until a fresh key press tosses it high, then it falls back down', () => {
   const state = createMatch({ mode: 'duo' });
-  state.timer = COURT.step * 1.5;
-  assert.equal(stepMatch(state).filter(e => e.type === 'serve').length, 0);
-  assert.equal(stepMatch(state).filter(e => e.type === 'serve').length, 1);
-  assert.equal(stepMatch(state).filter(e => e.type === 'serve').length, 0);
+  const p = state.players[0];
+  const restY = p.y - COURT.playerRadius - COURT.ballRadius - 1;
+  for (let i = 0; i < 120; i++) assert.equal(stepMatch(state, [idle, right]).filter(e => e.type === 'serve').length, 0);
+  assert.equal(state.phase, 'serve', 'No timer drop while the server is deciding.');
+  assert.deepEqual([state.ball.x, state.ball.y, state.ball.vy], [p.x, restY, 0]);
+  assert.notEqual(state.players[1].x, 900, 'The receiver can reposition during the serve.');
+  assert.equal(stepMatch(state, [{ ...idle, jump: true }, idle]).filter(e => e.type === 'serve').length, 1);
+  assert.equal(state.phase, 'rally');
+  let apex = state.ball.y;
+  for (let i = 0; i < 120; i++) { stepMatch(state, [{ ...idle, jump: true }, idle]); apex = Math.min(apex, state.ball.y); }
+  assert.equal(p.grounded, true, 'Holding the toss key must not launch the server into the ball.');
+  assert.ok(restY - apex > 250, `Toss only rose ${restY - apex}.`);
+  assert.ok(state.ball.vy > 0, 'The ball should be falling back after the toss.');
+
+  const held = createMatch({ mode: 'duo' });
+  for (let i = 0; i < 120; i++) stepMatch(held, [right, idle]);
+  assert.equal(held.phase, 'serve', 'A key still held from the last point must be released before tossing.');
+  stepMatch(held, [idle, idle]);
+  stepMatch(held, [right, idle]);
+  assert.equal(held.phase, 'rally');
+
+  const auto = createMatch({ mode: 'duo' });
+  for (let i = 0; i < Math.ceil(SERVE.autoToss / COURT.step) + 1; i++) stepMatch(auto);
+  assert.equal(auto.phase, 'rally', 'An idle server auto-tosses.');
+  const cpu = createMatch({ mode: 'solo' });
+  resetRally(cpu, 1);
+  for (let i = 0; i < Math.ceil(SERVE.cpuToss / COURT.step) + 1; i++) stepMatch(cpu);
+  assert.equal(cpu.phase, 'rally', 'The CPU tosses on its own.');
 });
 
 test('walls and ceiling bounce inward', () => {
@@ -140,7 +170,7 @@ test('sand awards exactly one point and winning side serves next', () => {
   for (let i = 0; i < Math.ceil(state.pointPause / COURT.step); i++) stepMatch(state);
   assert.equal(state.server, 1);
   assert.equal(state.phase, 'serve');
-  assert.equal(state.ball.x, 910);
+  assert.equal(state.ball.x, state.players[1].x, 'The next serve rests on the scorer\'s head.');
 });
 
 test('point banter holds for the configured pause; any control press skips it immediately', () => {
@@ -198,8 +228,7 @@ test('short matches default to first to 5 and end without a two-point lead', () 
 test('three quick jump taps arm the secret move and the next touch sends a randomized path', () => {
   const run = (secretMove, gap) => {
     let seed = 1;
-    const state = createMatch({ mode: 'duo', secretMove, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
-    state.timer = 100;
+    const state = receiving({ secretMove, random: () => (seed = (seed * 16807) % 2147483647) / 2147483647 });
     const events = [];
     for (let tap = 0; tap < 3; tap++) {
       events.push(...stepMatch(state, [{ ...idle, jump: true }, idle]));
@@ -230,8 +259,7 @@ test('three quick jump taps arm the secret move and the next touch sends a rando
 });
 
 test('held jump and CPU input never arm the secret move', () => {
-  const held = createMatch({ mode: 'duo' });
-  held.timer = 100;
+  const held = receiving();
   for (let i = 0; i < 120; i++) stepMatch(held, [{ ...idle, jump: true }, idle]);
   assert.equal(held.players[0].armedUntil, -1);
   const solo = createMatch({ mode: 'solo' });
@@ -297,8 +325,7 @@ test('long CPU simulation remains finite and produces actual rallies', () => {
 
 test('run speed setting scales horizontal movement and is clamped to the offered levels', () => {
   const distance = speed => {
-    const state = createMatch({ mode: 'duo', speed });
-    state.timer = 100;
+    const state = receiving({ speed });
     const start = state.players[0].x;
     for (let i = 0; i < 24; i++) stepMatch(state, [right, idle]);
     return state.players[0].x - start;

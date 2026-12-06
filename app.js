@@ -51,6 +51,7 @@ let state = createMatch();
 let playing = false;
 let paused = false;
 let accumulator = 0;
+let previous = null;
 let lastTime = 0;
 let visualTime = 0;
 let size = { width: 1200, height: 700 };
@@ -217,7 +218,7 @@ async function syncAudio() {
 
 function startMatch() {
   clearInput();
-  state = newMatch();
+  state = newMatch(); previous = null;
   playing = true; paused = false; accumulator = 0; pointSerial = 0;
   $('home').hidden = true; $('pause-overlay').hidden = true;
   $('announcement').hidden = false; $('announcement').textContent = '';
@@ -257,7 +258,7 @@ $('pause').addEventListener('click', () => paused ? resumeMatch() : pauseMatch()
 $('resume').addEventListener('click', resumeMatch);
 $('menu').addEventListener('click', () => {
   playing = false; paused = false; clearInput();
-  state = newMatch();
+  state = newMatch(); previous = null;
   $('home').hidden = false; $('pause-overlay').hidden = true;
   $('announcement').hidden = false; $('announcement').textContent = '';
   $('pause').disabled = true; $('new-match').disabled = true;
@@ -372,6 +373,7 @@ function frame(now) {
   if (playing && !paused && !$('settings').open) {
     accumulator += elapsed;
     while (accumulator >= COURT.step) {
+      previous = snapshot(state);
       const events = stepMatch(state, inputs());
       accumulator -= COURT.step;
       for (const event of events) {
@@ -388,14 +390,33 @@ function frame(now) {
       const hint = $('announcement').querySelector('.skip-hint');
       if (hint) hint.textContent = `PRESS ANY MOVE/JUMP KEY TO SKIP · ${Math.max(1, Math.ceil(state.timer))}`;
     } else if (state.phase === 'serve') {
-      $('announcement').textContent = `${state.server === 0 ? 'BEAVER 01' : mode === 'solo' ? 'CPU BEAVER' : 'BEAVER 02'} SERVES · ${Math.max(1, Math.ceil(state.timer))}`;
+      const server = state.server === 0 ? 'BEAVER 01' : mode === 'solo' ? 'CPU BEAVER' : 'BEAVER 02';
+      $('announcement').textContent = mode === 'solo' && state.server === 1
+        ? `${server} SERVES…`
+        : `${server} · TAP ${state.server === 0 ? 'A/D/W' : '←/→/↑'} TO TOSS · ${Math.max(1, Math.ceil(state.timer))}`;
     } else if (state.phase === 'rally') {
       if (visualTime >= secretFlashUntil) $('announcement').textContent = '';
       $('status').textContent = `RALLY ON · ${state.hitCount} ${state.hitCount === 1 ? 'HIT' : 'HITS'} · KEEP IT OFF THE SAND.`;
     }
   }
-  drawScene(ctx, size.width, size.height, state, settings, visualTime, !playing, reducedMotion.matches);
+  drawScene(ctx, size.width, size.height, renderView(), settings, visualTime, !playing, reducedMotion.matches);
   requestAnimationFrame(frame);
+}
+
+// Physics runs at a fixed 120 Hz; drawing a blend of the last two steps keeps motion smooth at any refresh rate.
+function snapshot(s) {
+  return { phase: s.phase, players: s.players.map(p => ({ x: p.x, y: p.y })), ball: { x: s.ball.x, y: s.ball.y } };
+}
+
+function renderView() {
+  if (!playing || paused || !previous || previous.phase !== state.phase) return state;
+  const t = Math.min(1, accumulator / COURT.step);
+  const mix = (from, to) => from + (to - from) * t;
+  return {
+    ...state,
+    players: state.players.map((p, i) => ({ ...p, x: mix(previous.players[i].x, p.x), y: mix(previous.players[i].y, p.y) })),
+    ball: { ...state.ball, x: mix(previous.ball.x, state.ball.x), y: mix(previous.ball.y, state.ball.y) },
+  };
 }
 requestAnimationFrame(frame);
 

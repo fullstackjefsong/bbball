@@ -526,7 +526,8 @@ export function drawBeaver(ctx, player, side, outfit, { time = 0, home = false, 
   const facing = side === 0 ? 1 : -1;
   const x = home ? (side === 0 ? 390 : 868) : player.x;
   const y = home ? 571 : player.y;
-  const scale = home ? (side === 1 ? 1.7 : 1.1) : 1;
+  // In play the art follows the physics body (drawn for a 70-unit beaver); menus keep their own sizes.
+  const scale = home ? (side === 1 ? 1.7 : 1.1) : preview ? 1 : COURT.playerRadius / 70;
   const look = resolveAppearance(gender, outfit).outfit;
   ellipse(ctx, x, (preview ? y : COURT.ground) + 7, 64 * scale, 8 * scale, '#80635222');
   ctx.save(); ctx.translate(x, y); ctx.scale(scale * facing, scale);
@@ -656,7 +657,7 @@ export function drawScene(ctx, width, height, state, settings, time, home = fals
       ctx.save();
       ctx.font = 'bold 34px Arial'; ctx.textAlign = 'center';
       ctx.fillStyle = theme === 'modern' ? '#6b4fd8' : '#ff00cc';
-      ctx.fillText('✦', p.x + Math.sin(time * 14) * 6, p.y - 118);
+      ctx.fillText('✦', p.x + Math.sin(time * 14) * 6, p.y - COURT.playerRadius * 1.7);
       ctx.restore();
     }
   }

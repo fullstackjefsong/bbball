@@ -1,10 +1,13 @@
 export const COURT = Object.freeze({
   width: 1200, height: 700, ground: 580,
   netX: 600, netTop: 395, netWidth: 14,
-  playerRadius: 70, ballRadius: 18,
-  speed: 460, jump: 1120, gravity: 3200, ballGravity: 1080,
+  playerRadius: 56, ballRadius: 18,
+  speed: 460, jump: 1150, gravity: 3200, ballGravity: 1080,
   maxBallSpeed: 1240, step: 1 / 120,
 });
+
+// Serve: the ball rests on the server's head until a fresh key press (or the auto-toss timer) launches it.
+export const SERVE = Object.freeze({ toss: 860, drift: 14, minHold: 0.3, autoToss: 4, cpuToss: 0.9 });
 
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const neutral = () => ({ left: false, right: false, jump: false });
@@ -39,23 +42,38 @@ export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, p
 export function resetRally(state, server) {
   state.server = server;
   state.players = [300, 900].map(x => ({
-    x, y: COURT.ground, vx: 0, vy: 0, grounded: true, jumpHeld: false, taps: [], armedUntil: -1,
+    x, y: COURT.ground, vx: 0, vy: 0, grounded: true, jumpHeld: false, jumpLock: false, taps: [], armedUntil: -1,
   }));
-  state.ball = {
-    x: server === 0 ? 290 : 910, y: 230,
-    vx: server === 0 ? 75 : -75, vy: 0,
-  };
+  state.ball = { x: 0, y: 0, vx: 0, vy: 0 };
+  holdServeBall(state);
   state.phase = 'serve';
-  state.timer = 1.15;
+  state.timer = state.mode === 'solo' && server === 1 ? SERVE.cpuToss : SERVE.autoToss;
+  state.serveHeld = 0;
+  state.serveReady = false;
   state.rallyTime = 0;
   state.lastHit = null;
   state.pendingReturn = null;
   state.hitCount = 0;
 }
 
+function holdServeBall(state) {
+  const p = state.players[state.server];
+  Object.assign(state.ball, { x: p.x, y: p.y - COURT.playerRadius - COURT.ballRadius - 1, vx: 0, vy: 0 });
+}
+
+function tossServe(state, input) {
+  const side = state.server;
+  state.ball.vx = side === 0 ? SERVE.drift : -SERVE.drift;
+  state.ball.vy = -SERVE.toss;
+  // The press that tossed the ball must not also launch the server into it.
+  if (input.jump) state.players[side].jumpLock = true;
+  state.phase = 'rally';
+}
+
 function movePlayer(player, side, input, dt, events, speed = COURT.speed) {
   player.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * speed;
-  if (input.jump && player.grounded) {
+  if (!input.jump) player.jumpLock = false;
+  if (input.jump && player.grounded && !player.jumpLock) {
     player.vy = -COURT.jump;
     player.grounded = false;
     events.push({ type: 'jump', side });
@@ -210,19 +228,22 @@ export function computerInput(state) {
     hard: { dead: 5, bias: 44, jumpY: 360 },
   };
   const tune = presets[state.difficulty] ?? presets.normal;
+  // Contact offsets were tuned for a 70-unit beaver; keep the same contact angles at any size.
+  const size = COURT.playerRadius / 70;
+  const bias = tune.bias * size;
   let target = 900;
   const approaching = b.x > COURT.netX || (b.vx > 0 && b.y < COURT.netTop);
   if (approaching) {
     // Contact on the CPU's left shoulder sends the return across the net.
-    target = predictLanding(b) + tune.bias;
-    if (b.y > 420) target = b.x + tune.bias;
+    target = predictLanding(b) + bias;
+    if (b.y > 420) target = b.x + bias;
   }
   target = clamp(target, COURT.netX + 80, COURT.width - COURT.playerRadius);
   return {
     left: p.x > target + tune.dead,
     right: p.x < target - tune.dead,
-    jump: approaching && b.x > COURT.netX && Math.abs(b.x - p.x) < 115
-      && b.y > tune.jumpY && b.y < p.y - 35 && b.vy > -100,
+    jump: approaching && b.x > COURT.netX && Math.abs(b.x - p.x) < 115 * size
+      && b.y > tune.jumpY && b.y < p.y - 35 * size && b.vy > -100,
   };
 }
 
@@ -244,11 +265,21 @@ export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.ste
   state.clock = (state.clock ?? 0) + dt;
   trackSecretTaps(state, controls, events);
   if (state.phase === 'serve') {
-    controls.forEach((input, side) => movePlayer(state.players[side], side, input, dt, events, state.moveSpeed));
+    const side = state.server;
+    const input = controls[side];
+    controls.forEach((control, i) => { if (i !== side) movePlayer(state.players[i], i, control, dt, events, state.moveSpeed); });
+    state.players[side].vx = 0;
+    holdServeBall(state);
+    state.serveHeld = (state.serveHeld ?? 0) + dt;
     state.timer -= dt;
-    if (state.timer <= 0) {
-      state.phase = 'rally';
-      events.push({ type: 'serve', side: state.server });
+    const pressing = Boolean(input.left || input.right || input.jump);
+    const cpuServing = state.mode === 'solo' && side === 1;
+    // Keys still held from the previous point (or the banter skip) must be released before they can toss.
+    if (!pressing) state.serveReady = true;
+    const pressed = !cpuServing && state.serveReady && pressing && state.serveHeld >= SERVE.minHold;
+    if (pressed || state.timer <= 0) {
+      tossServe(state, pressed ? input : neutral());
+      events.push({ type: 'serve', side });
     }
     return events;
   }
