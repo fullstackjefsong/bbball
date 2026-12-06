@@ -1,4 +1,4 @@
-import { COURT, SPEED_LEVELS, POINT_PAUSE_LEVELS, DEFAULT_POINT_PAUSE, WIN_SCORES, DEFAULT_WIN_SCORE, winByTwo, createMatch, stepMatch, skipPointPause } from './physics.js';
+import { COURT, SPEED_LEVELS, POINT_PAUSE_LEVELS, DEFAULT_POINT_PAUSE, WIN_SCORES, DEFAULT_WIN_SCORE, CPU_LEVELS, DEFAULT_CPU_LEVEL, cpuLevel, winByTwo, createMatch, stepMatch, skipPointPause } from './physics.js';
 import { ARENAS, OUTFITS, resolveAppearance, drawScene, drawCharacterPreview, drawArenaPreview } from './art.js';
 import { RetroAudio } from './audio.js';
 import { pickQuips } from './quips.js';
@@ -7,8 +7,9 @@ const $ = id => document.getElementById(id);
 const canvas = $('game');
 const ctx = canvas.getContext('2d');
 const audio = new RetroAudio();
-const defaults = { genderLeft: 'boy', genderRight: 'girl', outfitLeft: 'shorts', outfitRight: 'bikini', arena: 'dialup', difficulty: 'normal', speed: 1, winScore: DEFAULT_WIN_SCORE, pointPause: DEFAULT_POINT_PAUSE, theme: 'retro', track: 'boardwalk', volume: 18, soundEffects: true, secretMove: true };
-const choices = { genderLeft: ['boy', 'girl'], genderRight: ['boy', 'girl'], arena: Object.keys(ARENAS), difficulty: ['easy', 'normal', 'hard'], speed: SPEED_LEVELS, winScore: WIN_SCORES, pointPause: POINT_PAUSE_LEVELS, theme: ['retro', 'modern'], track: ['boardwalk', 'hold', 'mall'] };
+const CPU_NAMES = { 1: 'BABY BEAVER', 2: 'WEEKEND BEAVER', 3: 'BUSY BEAVER', 4: 'EAGER BEAVER', 5: 'HARDCORE BEAVER' };
+const defaults = { genderLeft: 'boy', genderRight: 'girl', outfitLeft: 'shorts', outfitRight: 'bikini', arena: 'dialup', difficulty: DEFAULT_CPU_LEVEL, speed: 1, winScore: DEFAULT_WIN_SCORE, pointPause: DEFAULT_POINT_PAUSE, theme: 'retro', track: 'boardwalk', volume: 18, soundEffects: true, secretMove: true };
+const choices = { genderLeft: ['boy', 'girl'], genderRight: ['boy', 'girl'], arena: Object.keys(ARENAS), difficulty: CPU_LEVELS, speed: SPEED_LEVELS, winScore: WIN_SCORES, pointPause: POINT_PAUSE_LEVELS, theme: ['retro', 'modern'], track: ['boardwalk', 'hold', 'mall'] };
 let toastTimer;
 function toast(message) {
   $('toast').textContent = message; $('toast').hidden = false;
@@ -34,6 +35,8 @@ function readSettings() {
       }
       result[outfitKey] = resolveAppearance(result[genderKey], saved[outfitKey]).outfit;
     }
+    // Older versions saved Chill/Normal/Spicy; map them onto levels 2/3/4.
+    result.difficulty = cpuLevel(saved.difficulty);
     if (Number.isFinite(saved.volume)) result.volume = Math.max(0, Math.min(50, saved.volume));
     if (typeof saved.soundEffects === 'boolean') result.soundEffects = saved.soundEffects;
     if (typeof saved.secretMove === 'boolean') result.secretMove = saved.secretMove;
@@ -148,6 +151,7 @@ function applySettings() {
   $('arena').value = settings.arena;
   $('volume-label').textContent = `${settings.volume}%`;
   state.difficulty = settings.difficulty;
+  updateCpuLabel();
   state.moveSpeed = COURT.speed * settings.speed;
   state.pointPause = settings.pointPause;
   state.winScore = settings.winScore;
@@ -168,7 +172,7 @@ function saveSettings() {
 }
 
 const settingIds = { outfitLeft: 'outfit-left', outfitRight: 'outfit-right', arena: 'arena', difficulty: 'difficulty', speed: 'speed', winScore: 'win-score', pointPause: 'point-pause', track: 'track', volume: 'volume', soundEffects: 'sound-effects', secretMove: 'secret-move' };
-const numericSettings = new Set(['volume', 'speed', 'winScore', 'pointPause']);
+const numericSettings = new Set(['volume', 'speed', 'winScore', 'pointPause', 'difficulty']);
 const booleanSettings = new Set(['soundEffects', 'secretMove']);
 for (const [key, id] of Object.entries(settingIds)) {
   if (booleanSettings.has(key)) $(id).checked = settings[key];
@@ -207,14 +211,19 @@ document.querySelectorAll('[data-arena]').forEach(button => button.addEventListe
 }));
 applySettings();
 
+function updateCpuLabel() {
+  $('right-keys').innerHTML = mode === 'solo'
+    ? `CPU LV ${settings.difficulty}<span class="kh-word"> · ${CPU_NAMES[settings.difficulty]}</span>`
+    : 'P2 <kbd>←</kbd><kbd>→</kbd><span class="kh-word"> move ·</span> <kbd>↑</kbd><span class="kh-word"> jump</span>';
+}
+
 function updateMode() {
   $('right-name').textContent = mode === 'solo' ? 'CPU / BEAVER 02' : 'YOU TOO / BEAVER 02';
+  $('right-card-title').textContent = mode === 'solo' ? 'CPU BEAVER · RIGHT SIDE' : 'THEIR BEAVER / PLAYER 2 · RIGHT SIDE';
+  updateCpuLabel();
   $('left-keys').innerHTML = mode === 'solo'
     ? 'P1 <kbd>A</kbd><kbd>D</kbd><span class="kh-word"> or</span> <kbd>←</kbd><kbd>→</kbd><span class="kh-word"> move ·</span> <kbd>W</kbd>/<kbd>↑</kbd><span class="kh-word"> jump</span>'
     : 'P1 <kbd>A</kbd><kbd>D</kbd><span class="kh-word"> move ·</span> <kbd>W</kbd><span class="kh-word"> jump</span>';
-  $('right-keys').innerHTML = mode === 'solo'
-    ? 'CPU<span class="kh-word"> · ON AUTOPILOT</span>'
-    : 'P2 <kbd>←</kbd><kbd>→</kbd><span class="kh-word"> move ·</span> <kbd>↑</kbd><span class="kh-word"> jump</span>';
   $('touch-p2').hidden = mode !== 'duo';
   document.querySelectorAll('.mode').forEach(button => {
     const selected = button.dataset.mode === mode;

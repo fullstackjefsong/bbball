@@ -92,8 +92,11 @@ in the next second, it wobbles on a randomized path until it wears off
 count, and the CPU never uses it. Untick Settings > Secret move for pure
 physics.
 
-- **1 player:** predictive computer opponent, with Chill, Normal and Spicy
-  difficulties. **2 players:** share one keyboard or touchscreen.
+- **1 player:** you play the left beaver; the predictive computer opponent
+  plays the right. Pick its level in Settings: 1 Baby Beaver, 2 Weekend Beaver,
+  3 Busy Beaver (default), 4 Eager Beaver, 5 Hardcore Beaver. Levels 1 and 2
+  misjudge some incoming balls (about 40% and 20% of the time) and let them
+  drop. **2 players:** share one keyboard or touchscreen.
 - **Customize beavers & beach:** opens live previews using the actual kawaii
   character renderer, plus six clickable arena thumbnails: Dial-Up Dunes,
   Dot-Com Cove, Food Court Coast, Boys & Girls Club, School Beach Volleyball

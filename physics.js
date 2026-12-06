@@ -26,11 +26,25 @@ export const JUMP_BUFFER = 0.1;
 
 export const winByTwo = winScore => winScore >= 11;
 
-export function createMatch({ mode = 'solo', difficulty = 'normal', speed = 1, pointPause = DEFAULT_POINT_PAUSE,
+// CPU levels 1 (Baby Beaver) to 5 (Hardcore Beaver). `whiff` is the chance the CPU misjudges an incoming
+// ball and lets it drop; `error` is random aim slop. Levels 3 and 4 match the old Normal and Spicy AI.
+export const CPU_LEVELS = Object.freeze([1, 2, 3, 4, 5]);
+export const DEFAULT_CPU_LEVEL = 3;
+const CPU_TUNING = {
+  1: { dead: 34, bias: 20, jumpY: 470, whiff: 0.4, error: 34 },
+  2: { dead: 24, bias: 26, jumpY: 440, whiff: 0.2, error: 20 },
+  3: { dead: 12, bias: 36, jumpY: 405, whiff: 0, error: 0 },
+  4: { dead: 5, bias: 44, jumpY: 360, whiff: 0, error: 0 },
+  5: { dead: 3, bias: 46, jumpY: 340, whiff: 0, error: 0 },
+};
+const LEGACY_DIFFICULTY = { easy: 2, normal: 3, hard: 4 };
+export const cpuLevel = value => CPU_LEVELS.includes(value) ? value : LEGACY_DIFFICULTY[value] ?? DEFAULT_CPU_LEVEL;
+
+export function createMatch({ mode = 'solo', difficulty = DEFAULT_CPU_LEVEL, speed = 1, pointPause = DEFAULT_POINT_PAUSE,
   winScore = DEFAULT_WIN_SCORE, secretMove = true, random = Math.random } = {}) {
   const scale = Number.isFinite(speed) ? clamp(speed, SPEED_LEVELS[0], SPEED_LEVELS.at(-1)) : 1;
   const state = {
-    mode, difficulty, moveSpeed: COURT.speed * scale, players: [], ball: {}, scores: [0, 0],
+    mode, difficulty: cpuLevel(difficulty), moveSpeed: COURT.speed * scale, players: [], ball: {}, scores: [0, 0],
     pointPause: Number.isFinite(pointPause) ? clamp(pointPause, 1, 15) : DEFAULT_POINT_PAUSE,
     winScore: WIN_SCORES.includes(winScore) ? winScore : DEFAULT_WIN_SCORE,
     secretMove: secretMove !== false, clock: 0,
@@ -236,30 +250,40 @@ export function predictLanding(ball, targetY = COURT.ground - COURT.playerRadius
   return low + (folded > span ? 2 * span - folded : folded);
 }
 
+// One decision per incoming ball (each touch or new rally), so a whiff stays committed instead of flickering.
+function planIncoming(state, tune, approaching) {
+  const key = `${state.scores[0] + state.scores[1]}:${state.hitCount}`;
+  if (!approaching || !tune.whiff && !tune.error) return { whiff: false, error: 0 };
+  if (state.cpuPlan?.key !== key) {
+    const random = state.random ?? Math.random;
+    state.cpuPlan = { key, whiff: random() < tune.whiff, error: (random() * 2 - 1) * tune.error };
+  }
+  return state.cpuPlan;
+}
+
 export function computerInput(state) {
   const p = state.players[1];
   const b = state.ball;
-  const presets = {
-    easy: { dead: 30, bias: 24, jumpY: 445 },
-    normal: { dead: 12, bias: 36, jumpY: 405 },
-    hard: { dead: 5, bias: 44, jumpY: 360 },
-  };
-  const tune = presets[state.difficulty] ?? presets.normal;
+  const tune = CPU_TUNING[cpuLevel(state.difficulty)];
   // Contact offsets were tuned for a 70-unit beaver; keep the same contact angles at any size.
   const size = COURT.playerRadius / 70;
   const bias = tune.bias * size;
   let target = 900;
   const approaching = b.x > COURT.netX || (b.vx > 0 && b.y < COURT.netTop);
+  const plan = planIncoming(state, tune, approaching);
   if (approaching) {
     // Contact on the CPU's left shoulder sends the return across the net.
     target = predictLanding(b) + bias;
     if (b.y > 420) target = b.x + bias;
+    target += plan.error;
+    // A whiff misreads the ball by more than a body width, on the side with room, so it drops untouched.
+    if (plan.whiff) target += (target > 900 ? -1 : 1) * (2 * COURT.playerRadius + COURT.ballRadius + 24);
   }
   target = clamp(target, COURT.netX + 80, COURT.width - COURT.playerRadius);
   return {
     left: p.x > target + tune.dead,
     right: p.x < target - tune.dead,
-    jump: approaching && b.x > COURT.netX && Math.abs(b.x - p.x) < 115 * size
+    jump: !plan.whiff && approaching && b.x > COURT.netX && Math.abs(b.x - p.x) < 115 * size
       && b.y > tune.jumpY && b.y < p.y - 35 * size && b.vy > -100,
   };
 }

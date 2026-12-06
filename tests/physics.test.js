@@ -324,6 +324,25 @@ test('AI anticipates incoming ball and respects physical movement limits', () =>
   assert.ok(landing >= COURT.ballRadius && landing <= COURT.width - COURT.ballRadius);
 });
 
+test('CPU levels 1-2 sometimes whiff an incoming ball; level 3+ always plays it; old names map to levels', () => {
+  const touches = (difficulty, roll) => {
+    const state = createMatch({ mode: 'solo', difficulty, secretMove: false, random: () => roll });
+    state.phase = 'rally';
+    state.ball = { x: 450, y: 250, vx: 300, vy: -200 };
+    let hit = false;
+    for (let i = 0; i < 400 && state.phase === 'rally'; i++) {
+      if (stepMatch(state, [idle, idle]).some(e => e.type === 'hit' && e.side === 1)) hit = true;
+    }
+    return hit;
+  };
+  assert.equal(touches(1, 0), false, 'Baby Beaver should whiff on a low roll.');
+  assert.equal(touches(1, 0.99), true);
+  assert.equal(touches(2, 0.1), false);
+  assert.equal(touches(3, 0), true);
+  assert.equal(touches(5, 0), true);
+  assert.deepEqual(['easy', 'normal', 'hard', 'bogus', 5].map(d => createMatch({ difficulty: d }).difficulty), [2, 3, 4, 3, 5]);
+});
+
 test('long CPU simulation remains finite and produces actual rallies', () => {
   const state = createMatch({ mode: 'duo', difficulty: 'normal', secretMove: false });
   let hits = 0;

@@ -67,7 +67,7 @@
       </div>
     </main>
 
-    <footer><span><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>W</kbd> JUMP <span class="footer-separator">/</span> <kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP</span><span class="studio"><img src="./songlabs.png" width="42" height="42" alt="SONG Labs logo"><span>A SONG LABS BEACH EXPERIMENT.<br><b>v1.7.2 · CUTE BEAVERS. BAD DECISIONS.</b></span></span></footer>
+    <footer><span><kbd>A</kbd><kbd>D</kbd> MOVE <kbd>W</kbd> JUMP <span class="footer-separator">/</span> <kbd>←</kbd><kbd>→</kbd> MOVE <kbd>↑</kbd> JUMP</span><span class="studio"><img src="./songlabs.png" width="42" height="42" alt="SONG Labs logo"><span>A SONG LABS BEACH EXPERIMENT.<br><b>v1.8.0 · CUTE BEAVERS. BAD DECISIONS.</b></span></span></footer>
     <div id="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
@@ -80,13 +80,13 @@
           <label class="era-option"><input type="radio" name="theme" value="modern"><span><b>⚡ BACK TO THE FUTURE</b><small>Modern pastel look. Pronouns included.</small></span></label>
         </fieldset>
         <section class="character-card" aria-label="Player one customization">
-          <span class="eyebrow">YOUR BEAVER / PLAYER 1</span>
+          <span class="eyebrow">YOUR BEAVER / PLAYER 1 · LEFT SIDE</span>
           <canvas id="preview-left" class="character-preview" width="300" height="150" role="img" aria-label="Boy beaver preview"></canvas>
           <fieldset class="gender-picker"><legend>CHARACTER</legend><label class="gender-option"><input type="radio" name="gender-left" value="boy"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="boy">BOY</b><small>Bro mode activated</small></span></label><label class="gender-option"><input type="radio" name="gender-left" value="girl"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="girl">GIRL</b><small>Girl power, duh</small></span></label></fieldset>
           <label>90s OUTFIT<select id="outfit-left"></select></label>
         </section>
         <section class="character-card" aria-label="Player two customization">
-          <span class="eyebrow">THEIR BEAVER / PLAYER 2</span>
+          <span class="eyebrow" id="right-card-title">CPU BEAVER · RIGHT SIDE</span>
           <canvas id="preview-right" class="character-preview" width="300" height="150" role="img" aria-label="Girl beaver preview"></canvas>
           <fieldset class="gender-picker"><legend>CHARACTER</legend><label class="gender-option"><input type="radio" name="gender-right" value="boy"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="boy">BOY</b><small>Bro mode activated</small></span></label><label class="gender-option"><input type="radio" name="gender-right" value="girl"><canvas width="160" height="80" aria-hidden="true"></canvas><span><b data-gender-name="girl">GIRL</b><small>Girl power, duh</small></span></label></fieldset>
           <label>90s OUTFIT<select id="outfit-right"></select></label>
@@ -100,7 +100,7 @@
           <button type="button" data-arena="school" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>SCHOOL VOLLEYBALL PIT</strong><small>Y2K drill at 2PM. Bring snacks.</small></button>
           <button type="button" data-arena="parking" aria-pressed="false"><canvas width="300" height="175" aria-hidden="true"></canvas><strong>MALL PARKING LOT</strong><small>Midnight Madness. Cart included.</small></button>
         </div>
-        <label>CPU DIFFICULTY<select id="difficulty"><option value="easy">Chill · on a lunch break</option><option value="normal" selected>Normal · mildly competitive</option><option value="hard">Spicy · employee of the month</option></select></label>
+        <label>CPU LEVEL<select id="difficulty"><option value="1">1 · Baby Beaver · still teething</option><option value="2">2 · Weekend Beaver · misses a lot, tries hard</option><option value="3" selected>3 · Busy Beaver · default, mildly competitive</option><option value="4">4 · Eager Beaver · employee of the month</option><option value="5">5 · Hardcore Beaver · no fear, no mercy</option></select></label>
         <label>BEAVER RUN SPEED<select id="speed"><option value="0.8">80% · Lazy river</option><option value="0.9">90% · Casual Friday</option><option value="1">100% · Default hustle</option><option value="1.15">115% · Surge-powered</option><option value="1.3">130% · Turbo button pressed</option><option value="1.5">150% · Jolt Cola rush</option><option value="1.75">175% · Pentium II overclocked</option><option value="2">200% · Ludicrous speed</option></select></label>
         <label>MATCH LENGTH<select id="win-score"><option value="3">First to 3 · Lunch-break quickie</option><option value="5">First to 5 · Default, one Friends ep.</option><option value="11">First to 11 · Win by 2, full TGIF</option></select></label>
         <label>POINT BANTER PAUSE<select id="point-pause"><option value="3">3 sec · Short attention span</option><option value="6">6 sec · Default, read it all</option><option value="10">10 sec · Hooked on phonics</option></select></label>
