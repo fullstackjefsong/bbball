@@ -19,6 +19,8 @@ export const WIN_SCORES = Object.freeze([3, 5, 11]);
 export const DEFAULT_WIN_SCORE = 5;
 // Secret "Knuckle-Beaver": tap jump 3 times within `window` seconds, then touch the ball while still armed.
 export const SECRET = Object.freeze({ taps: 3, window: 0.6, armed: 1, duration: 1.3, wobble: 1700 });
+// A jump tapped slightly before landing still fires on touchdown instead of being swallowed.
+export const JUMP_BUFFER = 0.1;
 
 export const winByTwo = winScore => winScore >= 11;
 
@@ -43,6 +45,7 @@ export function resetRally(state, server) {
   state.server = server;
   state.players = [300, 900].map(x => ({
     x, y: COURT.ground, vx: 0, vy: 0, grounded: true, jumpHeld: false, jumpLock: false, taps: [], armedUntil: -1,
+    jumpDown: false, jumpBuffer: 0,
   }));
   state.ball = { x: 0, y: 0, vx: 0, vy: 0 };
   holdServeBall(state);
@@ -73,9 +76,11 @@ function tossServe(state, input) {
 function movePlayer(player, side, input, dt, events, speed = COURT.speed) {
   player.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * speed;
   if (!input.jump) player.jumpLock = false;
-  if (input.jump && player.grounded && !player.jumpLock) {
+  player.jumpBuffer = Math.max(0, (player.jumpBuffer ?? 0) - dt);
+  if ((input.jump || player.jumpBuffer > 0) && player.grounded && !player.jumpLock) {
     player.vy = -COURT.jump;
     player.grounded = false;
+    player.jumpBuffer = 0;
     events.push({ type: 'jump', side });
   }
   const min = side === 0 ? COURT.playerRadius : COURT.netX + COURT.netWidth / 2 + COURT.playerRadius;
@@ -150,6 +155,14 @@ function wobbleBall(state, dt) {
   b.vx += k.ax * dt;
   b.vy += k.ay * dt;
   capBallSpeed(b);
+}
+
+function bufferJumps(state, controls) {
+  state.players.forEach((p, side) => {
+    const pressed = Boolean(controls[side].jump);
+    if (pressed && !p.jumpDown && !p.grounded) p.jumpBuffer = JUMP_BUFFER;
+    p.jumpDown = pressed;
+  });
 }
 
 function trackSecretTaps(state, controls, events) {
@@ -263,6 +276,7 @@ export function stepMatch(state, inputs = [neutral(), neutral()], dt = COURT.ste
   const controls = [inputs[0] ?? neutral(), state.mode === 'solo' ? computerInput(state) : (inputs[1] ?? neutral())];
   const events = [];
   state.clock = (state.clock ?? 0) + dt;
+  bufferJumps(state, controls);
   trackSecretTaps(state, controls, events);
   if (state.phase === 'serve') {
     const side = state.server;

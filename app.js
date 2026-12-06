@@ -62,22 +62,39 @@ let storageWarning = false;
 let secretFlashUntil = 0;
 const keys = new Set();
 const pointers = new Map();
+// Presses released before the next physics step still count once, so quick taps are never dropped.
+const tapped = new Set();
+const tappedPointers = [];
+// When both directions are held, the most recently pressed one wins (no dead stop while rolling between keys).
+const preferredDir = ['right', 'left'];
+const KEY_ACTIONS = { KeyA: [0, 'left'], KeyD: [0, 'right'], KeyW: [0, 'jump'], ArrowLeft: [1, 'left'], ArrowRight: [1, 'right'], ArrowUp: [1, 'jump'] };
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const newMatch = () => createMatch({ mode, difficulty: settings.difficulty, speed: settings.speed, pointPause: settings.pointPause, winScore: settings.winScore, secretMove: settings.secretMove });
 
 function clearInput() {
-  keys.clear(); pointers.clear();
+  keys.clear(); pointers.clear(); tapped.clear(); tappedPointers.length = 0;
   document.querySelectorAll('.touch-player button').forEach(b => b.classList.remove('pressed'));
 }
 
+function noteDirection(side, action) {
+  if (action !== 'left' && action !== 'right') return;
+  preferredDir[side] = action;
+  // Solo players may use the arrow keys for the left beaver too.
+  if (side === 1 && mode === 'solo') preferredDir[0] = action;
+}
+
 function inputs() {
+  const has = code => keys.has(code) || tapped.has(code);
   // Solo players may use either key set, since the CPU owns the right side.
   const solo = mode === 'solo';
   const result = [
-    { left: keys.has('KeyA') || (solo && keys.has('ArrowLeft')), right: keys.has('KeyD') || (solo && keys.has('ArrowRight')), jump: keys.has('KeyW') || (solo && keys.has('ArrowUp')) },
-    { left: keys.has('ArrowLeft'), right: keys.has('ArrowRight'), jump: keys.has('ArrowUp') },
+    { left: has('KeyA') || (solo && has('ArrowLeft')), right: has('KeyD') || (solo && has('ArrowRight')), jump: has('KeyW') || (solo && has('ArrowUp')) },
+    { left: has('ArrowLeft'), right: has('ArrowRight'), jump: has('ArrowUp') },
   ];
-  for (const { side, action } of pointers.values()) result[side][action] = true;
+  for (const { side, action } of [...pointers.values(), ...tappedPointers]) result[side][action] = true;
+  result.forEach((input, side) => {
+    if (input.left && input.right) input[preferredDir[side] === 'left' ? 'right' : 'left'] = false;
+  });
   return result;
 }
 
@@ -306,9 +323,9 @@ document.addEventListener('keydown', event => {
     if (playing) { event.preventDefault(); if (!event.repeat) paused ? resumeMatch() : pauseMatch(); }
     return;
   }
-  if (['KeyA', 'KeyD', 'KeyW', 'ArrowLeft', 'ArrowRight', 'ArrowUp'].includes(event.code) && playing && !paused) {
+  if (KEY_ACTIONS[event.code] && playing && !paused) {
     event.preventDefault(); keys.add(event.code);
-    if (!event.repeat) skipPointPause(state);
+    if (!event.repeat) { tapped.add(event.code); noteDirection(...KEY_ACTIONS[event.code]); skipPointPause(state); }
   }
 });
 document.addEventListener('keyup', event => keys.delete(event.code));
@@ -316,7 +333,9 @@ for (const button of document.querySelectorAll('.touch-player button')) {
   button.addEventListener('pointerdown', event => {
     if (!playing || paused || $('settings').open) return;
     event.preventDefault(); button.setPointerCapture(event.pointerId);
-    pointers.set(event.pointerId, { side: Number(button.dataset.side), action: button.dataset.action });
+    const press = { side: Number(button.dataset.side), action: button.dataset.action };
+    pointers.set(event.pointerId, press); tappedPointers.push(press);
+    preferredDir[press.side] = press.action === 'jump' ? preferredDir[press.side] : press.action;
     skipPointPause(state);
     button.classList.add('pressed');
   });
@@ -375,6 +394,7 @@ function frame(now) {
     while (accumulator >= COURT.step) {
       previous = snapshot(state);
       const events = stepMatch(state, inputs());
+      tapped.clear(); tappedPointers.length = 0;
       accumulator -= COURT.step;
       for (const event of events) {
         if (event.type === 'point') announcePoint(event);

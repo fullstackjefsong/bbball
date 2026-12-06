@@ -54,6 +54,25 @@ test('jump rises at least 90 units in 100ms, clears the net, and lands within 72
   assert.equal(events.filter(e => e.type === 'land').length, 1);
 });
 
+test('a jump tapped just before landing is buffered and fires on touchdown; an early tap does not', () => {
+  const landAfterTap = msBeforeLanding => {
+    const state = receiving();
+    stepMatch(state, [{ ...idle, jump: true }, idle]);
+    // Flight from the first jump lasts ~0.7s; find the touchdown step, then replay with a one-step tap before it.
+    const probe = structuredClone(state);
+    let steps = 0;
+    while (!probe.players[0].grounded) { stepMatch(probe, [idle, idle]); steps++; }
+    const tapAt = steps - Math.round(msBeforeLanding / 1000 / COURT.step);
+    let jumps = 0;
+    for (let i = 0; i < steps + 3; i++) {
+      for (const e of stepMatch(state, [i === tapAt ? { ...idle, jump: true } : idle, idle])) if (e.type === 'jump') jumps++;
+    }
+    return jumps;
+  };
+  assert.equal(landAfterTap(60), 1);
+  assert.equal(landAfterTap(250), 0);
+});
+
 test('held jump retriggers only after landing with the faster vertical motion', () => {
   const state = receiving();
   let jumps = 0;

@@ -153,7 +153,11 @@ frame draws a blend of the last two simulation steps, so motion stays smooth
 on 60, 120 or 144 Hz displays.
 Movement is immediate, gravity and jump trajectories are fixed, and
 relative-travel substeps prevent fast ball contacts tunneling through the
-net or players. Dome contact angle and player momentum determine returns;
+net or players. Controls are tuned to feel fluid: when both directions are
+held, the most recently pressed one wins (rolling from ← to → never stalls);
+a key tap is latched until the simulation reads it, so taps shorter than a
+frame still count; and a jump tapped up to 0.1 s before landing fires on
+touchdown. Dome contact angle and player momentum determine returns;
 stand slightly to the outside of the ball to send it toward the other side,
 or jump to spike. AI predicts wall-reflected landings rather than teleporting.
 Frame catch-up is bounded to avoid large simulation jumps after a stall.

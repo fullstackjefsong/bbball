@@ -1,4 +1,4 @@
-const CACHE = 'bbball-v1.7.0';
+const CACHE = 'bbball-v1.7.1';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './physics.js', './art.js', './audio.js', './quips.js', './songlabs.png', './manifest.webmanifest', './icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
